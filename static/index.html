@@ -274,33 +274,33 @@
                     card.innerHTML = `
                         <div class="flex justify-between items-start mb-3">
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-700 text-slate-300">
-                                Cluster #${c.cluster_id}
+                                Cluster #${esc(c.cluster_id)}
                             </span>
                             <div class="flex items-center space-x-2">
                                 <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Impact</span>
-                                <span class="text-lg font-bold text-rose-400">${c.impact_score}</span>
+                                <span class="text-lg font-bold text-rose-400">${esc(c.impact_score)}</span>
                             </div>
                         </div>
                         
                         <h3 class="text-lg font-semibold text-white mb-4 line-clamp-3 leading-snug">
-                            " ${c.summary} "
+                            " ${esc(c.summary)} "
                         </h3>
                         
                         <div class="grid grid-cols-2 gap-4 mb-4 mt-auto">
                             <div class="bg-slate-900 rounded-lg p-3 border border-slate-700/50">
                                 <span class="block text-xs font-medium text-slate-400 uppercase tracking-wide">Top Region</span>
-                                <span class="block mt-1 text-sm font-semibold text-slate-200">${c.metadata.top_region}</span>
+                                <span class="block mt-1 text-sm font-semibold text-slate-200">${esc(c.metadata.top_region)}</span>
                             </div>
                             <div class="bg-slate-900 rounded-lg p-3 border border-slate-700/50">
                                 <span class="block text-xs font-medium text-slate-400 uppercase tracking-wide">Top SDK</span>
-                                <span class="block mt-1 text-sm font-semibold text-slate-200">${c.metadata.top_sdk_version}</span>
+                                <span class="block mt-1 text-sm font-semibold text-slate-200">${esc(c.metadata.top_sdk_version)}</span>
                             </div>
                         </div>
                         
                         <div class="mt-2 text-sm text-slate-400 border-t border-slate-700 pt-3">
-                            <span class="font-medium text-slate-300 block mb-1 text-xs">Total Tickets: ${c.size}</span>
+                            <span class="font-medium text-slate-300 block mb-1 text-xs">Total Tickets: ${esc(c.size)}</span>
                             <div class="italic line-clamp-2 text-xs bg-slate-900 overflow-hidden px-2 py-2 rounded">
-                                \` ${sampleText} \`
+                                \` ${esc(sampleText)} \`
                             </div>
                         </div>
                     `;
@@ -309,6 +309,14 @@
             } catch (err) {
                 console.error("Failed to fetch insights", err);
             }
+        }
+
+        // Ticket text comes from customers and summaries from the LLM, so
+        // neither can be trusted as HTML.
+        function esc(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[ch]);
         }
 
         async function fetchHealth() {
@@ -340,18 +348,18 @@
                     el.className = "bg-slate-900 rounded-lg p-3 border border-slate-700/50 flex flex-col gap-2";
                     
                     const clusterBadge = t.cluster_id !== null 
-                        ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold ${t.cluster_id === -1 ? 'bg-slate-700 text-slate-400' : 'bg-indigo-900 text-indigo-200'}">Cluster: ${t.cluster_id}</span>`
+                        ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold ${t.cluster_id === -1 ? 'bg-slate-700 text-slate-400' : 'bg-indigo-900 text-indigo-200'}">Cluster: ${esc(t.cluster_id)}</span>`
                         : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-900/50 text-amber-400 border border-amber-800">Unclustered</span>`;
 
                     el.innerHTML = `
                         <div class="flex justify-between items-start">
-                            <span class="text-xs text-slate-400 font-mono">${t.id.split('-')[0]}</span>
+                            <span class="text-xs text-slate-400 font-mono">${esc(String(t.id).split('-')[0])}</span>
                             ${clusterBadge}
                         </div>
-                        <p class="text-sm text-slate-200 leading-snug">${t.text}</p>
+                        <p class="text-sm text-slate-200 leading-snug">${esc(t.text)}</p>
                         <div class="flex gap-2 mt-1">
-                            <span class="text-[10px] text-slate-500 uppercase">${t.region}</span>
-                            <span class="text-[10px] text-slate-500 uppercase">&bull; ${t.sdk_version}</span>
+                            <span class="text-[10px] text-slate-500 uppercase">${esc(t.region)}</span>
+                            <span class="text-[10px] text-slate-500 uppercase">&bull; ${esc(t.sdk_version)}</span>
                         </div>
                     `;
                     ticketsContainer.appendChild(el);
