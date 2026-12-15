@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from database import get_connection, init_db, insert_ticket, get_all_tickets, clear_all_tickets
 from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score
@@ -43,11 +43,19 @@ async def add_process_time_header(request: Request, call_next):
 
 # 2. Strict Pydantic Models
 class TicketIngestRequest(BaseModel):
-    text: str = Field(..., min_length=1, description="The content of the support ticket")
-    sdk_version: str = Field(..., description="The SDK version string")
-    region: str = Field(..., description="Region where the ticket originated")
+    text: str = Field(..., min_length=1, max_length=5000, description="The content of the support ticket")
+    sdk_version: str = Field(..., min_length=1, max_length=50, description="The SDK version string")
+    region: str = Field(..., min_length=1, max_length=50, description="Region where the ticket originated")
     user_tier: Literal["Free", "Pro", "Enterprise"] = Field("Free", description="Used for the impact score")
-    source: str = Field("api", description="Where the ticket came from (email, slack, ...)")
+    source: str = Field("api", max_length=50, description="Where the ticket came from (email, slack, ...)")
+
+    @field_validator("text", "sdk_version", "region", "source")
+    @classmethod
+    def strip_and_require(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be blank")
+        return value
 
 class TicketIngestResponse(BaseModel):
     ticket_id: str

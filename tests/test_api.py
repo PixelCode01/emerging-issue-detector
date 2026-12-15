@@ -40,6 +40,15 @@ def test_ingest_validates_input(client):
     assert ingest(client, "hi", tier="Gold").status_code == 422
 
 
+def test_ingest_rejects_blank_and_oversized_fields(client):
+    base = {"text": "login fails", "sdk_version": "v1", "region": "eu"}
+    assert client.post("/ingest", json={**base, "text": "   "}).status_code == 422
+    assert client.post("/ingest", json={**base, "region": ""}).status_code == 422
+    assert client.post("/ingest", json={**base, "text": "x" * 5001}).status_code == 422
+    assert client.post("/ingest", json={**base, "sdk_version": "v" * 51}).status_code == 422
+    assert client.post("/ingest", json={**base, "text": "  padded  "}).status_code == 200
+
+
 def test_analyze_reports_missing_model(client, monkeypatch):
     def broken():
         raise clustering.EmbedderUnavailable("offline")
