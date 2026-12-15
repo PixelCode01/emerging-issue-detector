@@ -2,24 +2,27 @@ import time
 import logging
 import uuid
 import sqlite3
-from typing import List, Optional, Dict, Any
+from typing import List, Literal, Optional
 from collections import Counter
 from datetime import datetime, timezone
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from starlette.middleware.base import BaseHTTPMiddleware
 
-from database import get_connection, insert_ticket, get_unclustered_tickets, get_all_tickets, clear_all_tickets
-from clustering import embedder, process_unclustered_tickets, calculate_impact_score
+from database import get_connection, init_db, insert_ticket, get_all_tickets, clear_all_tickets
+from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score
 from llm import generate_pm_insight
 from generate_data import main as generate_test_data_script
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Conversation Intelligence API")
+# The app used to rely on generate_data.py having been run once to create the
+# table, so on a fresh clone /ingest and the UI's Seed button both failed.
+init_db()
+
+app = FastAPI(title="Emerging Issue Detector")
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -40,9 +43,11 @@ async def add_process_time_header(request: Request, call_next):
 
 # 2. Strict Pydantic Models
 class TicketIngestRequest(BaseModel):
-    text: str = Field(..., description="The content of the support ticket")
+    text: str = Field(..., min_length=1, description="The content of the support ticket")
     sdk_version: str = Field(..., description="The SDK version string")
     region: str = Field(..., description="Region where the ticket originated")
+    user_tier: Literal["Free", "Pro", "Enterprise"] = Field("Free", description="Used for the impact score")
+    source: str = Field("api", description="Where the ticket came from (email, slack, ...)")
 
 class TicketIngestResponse(BaseModel):
     ticket_id: str
@@ -133,7 +138,7 @@ def health_check():
 @app.post("/ingest", response_model=TicketIngestResponse)
 def ingest_ticket(ticket: TicketIngestRequest):
     """
-    Ingests a single ticket, generates an embedding, and stores it directly.
+    Stores a single ticket. It gets embedded and clustered on the next /analyze.
     
     Sample Response:
     {
@@ -143,23 +148,16 @@ def ingest_ticket(ticket: TicketIngestRequest):
     """
     try:
         ticket_id = str(uuid.uuid4())
-        timestamp = datetime.now(timezone.utc).isoformat()
-        
-        # Tradeoff: Blocking the request to fetch embedding. Acceptable for simple traffic,
-        # but in production we'd decouple this via a queue (Celery/Kafka).
-        embedding = None
-        if embedder is not None:
-            embedding = embedder.encode(ticket.text)
-            
+        # The embedding is computed later by /analyze, so ingesting stays fast
+        # and doesn't need the model loaded.
         insert_ticket(
             ticket_id=ticket_id,
             text=ticket.text,
-            timestamp=timestamp,
+            timestamp=datetime.now(timezone.utc).isoformat(),
             sdk_version=ticket.sdk_version,
             region=ticket.region,
-            user_tier="mock_tier",
-            source="mock_source",
-            embedding=embedding
+            user_tier=ticket.user_tier,
+            source=ticket.source,
         )
         return TicketIngestResponse(ticket_id=ticket_id, status="success")
     except Exception as e:
@@ -169,7 +167,7 @@ def ingest_ticket(ticket: TicketIngestRequest):
 @app.post("/analyze", response_model=AnalyzeResponse)
 def analyze():
     """
-    Triggers the HDBSCAN clustering pipeline for any unclustered tickets.
+    Embeds any new tickets and re-clusters all of them with HDBSCAN.
     
     Sample Response:
     {
@@ -178,7 +176,7 @@ def analyze():
     }
     """
     try:
-        cluster_updates = process_unclustered_tickets()
+        cluster_updates = process_tickets()
         if not cluster_updates:
             return AnalyzeResponse(processed_count=0, clusters_found=0)
             
@@ -189,6 +187,9 @@ def analyze():
             processed_count=len(cluster_updates),
             clusters_found=len(unique_clusters)
         )
+    except EmbedderUnavailable as e:
+        logger.error(str(e))
+        return JSONResponse(status_code=503, content={"error": "Embedding model unavailable", "detail": str(e)})
     except Exception as e:
         logger.error(f"Failed to run analysis: {e}")
         return JSONResponse(status_code=500, content={"error": "Analysis failed"})

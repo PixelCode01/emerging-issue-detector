@@ -1,15 +1,22 @@
-import sqlite3
 import logging
+import os
+import sqlite3
+
 import numpy as np
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = "tickets.db"
+DB_PATH = os.environ.get("TICKETS_DB", "tickets.db")
 
 # Tradeoff: Using standard sqlite3 without ORMs or connection pooling 
 # keeps things simple, direct, and performant enough for a weekend project scope.
 def get_connection():
     return sqlite3.connect(DB_PATH)
+
+
+def _to_vector(blob):
+    # embeddings are always stored as float32 (see clustering.embed)
+    return np.frombuffer(blob, dtype=np.float32) if blob is not None else None
 
 def init_db():
     """Initialize the database schema if it doesn't exist."""
@@ -34,49 +41,35 @@ def init_db():
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")
 
-def insert_ticket(ticket_id, text, timestamp, sdk_version, region, user_tier, source, embedding):
-    """
-    Insert a ticket into the database.
-    Tradeoff: Serializing numpy arrays directly to bytes for sqlite BLOB columns.
-    This is efficient and avoids adding a vector database dependency footprint.
-    """
-    try:
-        # Convert numpy array to bytes
-        embedding_bytes = embedding.tobytes() if embedding is not None else None
-        
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute('''
-                INSERT INTO tickets (id, text, timestamp, sdk_version, region, user_tier, source, embedding)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (ticket_id, text, timestamp, sdk_version, region, user_tier, source, embedding_bytes))
-            conn.commit()
-    except Exception as e:
-        logger.error(f"Failed to insert ticket {ticket_id}: {e}")
+def insert_ticket(ticket_id, text, timestamp, sdk_version, region, user_tier, source, embedding=None):
+    """Insert a ticket. Embeddings are stored as raw float32 bytes in a BLOB column.
 
-def get_unclustered_tickets():
-    """Fetch tickets that do not have a cluster_id assigned yet."""
-    try:
-        with get_connection() as conn:
-            # Return rows as dictionaries for easier access downstream
-            conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
-            cursor.execute('SELECT * FROM tickets WHERE cluster_id IS NULL')
-            rows = cursor.fetchall()
-            
-            tickets = []
-            for row in rows:
-                ticket_dict = dict(row)
-                # Hydrate numpy array from bytes. 
-                # Tradeoff: hardcoding float32 assuming embedding generation produces it.
-                if ticket_dict['embedding'] is not None:
-                    ticket_dict['embedding'] = np.frombuffer(ticket_dict['embedding'], dtype=np.float32)
-                tickets.append(ticket_dict)
-            return tickets
-    except Exception as e:
-        logger.error(f"Failed to fetch unclustered tickets: {e}")
-        # Graceful degradation logic: Return empty list on failure rather than crashing out
-        return []
+    Errors propagate: this used to log and carry on, so /ingest answered
+    "success" for tickets that were never saved.
+    """
+    embedding_bytes = np.asarray(embedding, dtype=np.float32).tobytes() if embedding is not None else None
+    with get_connection() as conn:
+        conn.execute('''
+            INSERT INTO tickets (id, text, timestamp, sdk_version, region, user_tier, source, embedding)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (ticket_id, text, timestamp, sdk_version, region, user_tier, source, embedding_bytes))
+
+def get_all_tickets_for_clustering():
+    """All tickets with their embeddings decoded (None if not embedded yet)."""
+    with get_connection() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute('SELECT id, text, embedding FROM tickets ORDER BY timestamp').fetchall()
+    return [{"id": r["id"], "text": r["text"], "embedding": _to_vector(r["embedding"])} for r in rows]
+
+
+def save_embeddings(updates):
+    """updates: list of (vector, ticket_id)"""
+    with get_connection() as conn:
+        conn.executemany(
+            'UPDATE tickets SET embedding = ? WHERE id = ?',
+            [(np.asarray(v, dtype=np.float32).tobytes(), tid) for v, tid in updates],
+        )
+
 
 def get_all_tickets(limit=100):
     """Fetch recent tickets."""
@@ -92,26 +85,11 @@ def get_all_tickets(limit=100):
         return []
 
 def update_cluster_labels(cluster_updates):
-    """
-    Update cluster IDs for a batch of tickets.
-    cluster_updates is a list of tuples: (cluster_id, ticket_id)
-    """
-    try:
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.executemany('''
-                UPDATE tickets SET cluster_id = ? WHERE id = ?
-            ''', cluster_updates)
-            conn.commit()
-    except Exception as e:
-        logger.error(f"Failed to update cluster labels: {e}")
+    """cluster_updates: list of (cluster_id, ticket_id)"""
+    with get_connection() as conn:
+        conn.executemany('UPDATE tickets SET cluster_id = ? WHERE id = ?', cluster_updates)
+
 
 def clear_all_tickets():
-    """Deletes all tickets from the database."""
-    try:
-        with get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute('DELETE FROM tickets')
-            conn.commit()
-    except Exception as e:
-        logger.error(f"Failed to clear tickets from database: {e}")
+    with get_connection() as conn:
+        conn.execute('DELETE FROM tickets')
