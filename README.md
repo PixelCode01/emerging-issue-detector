@@ -1,85 +1,84 @@
 # Emerging Issue Detector
 
-A application designed to ingest support tickets, generate semantic embeddings, and cluster them organically to surface high-impact product issues in real-time.
+[![Tests](https://github.com/PixelCode01/emerging-issue-detector/actions/workflows/tests.yml/badge.svg)](https://github.com/PixelCode01/emerging-issue-detector/actions/workflows/tests.yml)
 
-## Quickstart
+Groups incoming support tickets by meaning so a PM can see which problems are
+growing, instead of reading tickets one by one. Tickets are embedded with
+`sentence-transformers`, clustered with HDBSCAN, ranked by how many (and which)
+customers they affect, and each cluster gets a one-line summary from Gemini.
 
-I've bundled everything into a simple Makefile to ensure effortless local setup.
+![Dashboard](assets/Screenshot_20260522_172153.png)
 
-**Prerequisites:** Python 3.11+
+## Running it
+
+Python 3.11+.
 
 ```bash
-# 1. Install dependencies
 make install
-
-# 2. Export your Gemini API key for AI summaries
-export GEMINI_API_KEY="your_api_key_here"
-
-# 3. Start the FastAPI server locally
+export GEMINI_API_KEY=...   # optional, only used for the cluster summaries
 make run
 ```
 
-Once running, the server will be available at `http://localhost:8000`. 
-**Go directly to [http://localhost:8000](http://localhost:8000) to see the sleek Emerging Issue Detector UI in action!** 
+Open http://localhost:8000, click **Run with Test Data** to load 500 synthetic tickets,
+then **Re-Run Clustering Engine**. API docs are at http://localhost:8000/docs.
 
-*(You can also view the auto-generated API docs at `http://localhost:8000/docs`).*
+The embedding model (`all-MiniLM-L6-v2`, ~90 MB) is downloaded on the first
+analysis run.
 
-## Core Endpoints
+## How it works
 
-- `GET /`: Loads the Frontend UI.
-- `POST /ingest`: Accepts support tickets, generates vectors locally via `sentence-transformers`, and stores them.
-- `POST /analyze`: Triggers the HDBSCAN clustering engine across unclustered items.
-- `GET /insights`: Calls the LLM to generate human-readable summaries of trending issues and returns them securely.
-- `POST /seed` & `POST /clear`: Fast sandboxing tools.
-
-## Architecture Summary
-
-Built for maintainability, speed, and zero external infrastructure dependencies:
-
-- **API Framework**: FastAPI for routing and serving static HTML dynamically.
-- **Embeddings**: `sentence-transformers` (`all-MiniLM-L6-v2`) running locally in-memory to avoid API latency.
-- **Clustering**: `hdbscan` for density-based semantic clustering, gracefully tuned for small & large payloads.
-- **LLM Summarization**: Google Gemini strictly for summarizing clusters into human-readable insights.
-- **Durability**: Standard `sqlite3`. Directly serializes NumPy arrays to BLOB columns to avoid ORMs and vector-db footprint.
-
-## Sample API Output: `/insights`
-
-The core engine surfaces high-level trends with calculated enterprise impact scores alongside actionable intelligence.
+1. `POST /ingest` stores a ticket (text, SDK version, region, customer tier,
+   source) in SQLite.
+2. `POST /analyze` embeds tickets that don't have a vector yet, stores the
+   vectors as float32 BLOBs next to the ticket, and re-runs HDBSCAN over all of
+   them. Tickets that don't belong anywhere get label `-1` and are left out of
+   the insights.
+3. `GET /insights` returns one entry per cluster with its size, most common SDK
+   version and region, two sample tickets, a summary, and an impact score
+   (Enterprise ticket = 10, Pro = 3, Free = 1). Clusters are sorted by impact.
 
 ```json
 {
-  "clusters": [
-    {
-      "cluster_id": 0,
-      "size": 42,
-      "impact_score": 140,
-      "metadata": {
-        "top_sdk_version": "v0.14",
-        "top_region": "eu-west"
-      },
-      "summary": "Users in the EU region are experiencing missing webhook timeouts blocking pipelines.",
-      "samples": [
-        "Critical: Events dropping in eu-west blocking downstream pipelines due to webhook timeouts!",
-        "Getting webhook timeouts constantly."
-      ]
-    }
+  "cluster_id": 0,
+  "size": 42,
+  "impact_score": 140,
+  "metadata": { "top_sdk_version": "v0.14", "top_region": "eu-west" },
+  "summary": "EU customers on SDK v0.14 are hitting webhook timeouts that block their pipelines.",
+  "samples": [
+    "Critical: Events dropping in eu-west blocking downstream pipelines due to webhook timeouts!",
+    "Getting webhook timeouts constantly."
   ]
 }
 ```
 
-## Bonus Features
+Other endpoints: `GET /tickets` (latest 100), `GET /health` (counts and noise
+ratio), `POST /seed`, `POST /clear`.
 
-*   **Sleek Frontend Dashboard:** Added a dark-themed, single-page UI built with Tailwind CSS. It features a live ticket feed, a manual ingestion form, animated progress bars, and beautifully rendered cluster insight cards.
-*   **LLM Rate-Limit Bypassing:** Integrated Python's `@lru_cache` to seamlessly tackle Google Gemini's free-tier API rate limits. Identical cluster summaries are instantly grabbed from memory, preventing massive API blocks.
-*   **Small Dataset Resilience:** HDBSCAN usually struggles with tiny test environments (throwing everything into `-1` noise). I've rewritten the algorithm to dynamically scale down `min_cluster_size` and relaxed `min_samples` thresholds. Now, it intelligently groups small manual ticket submissions together!
-*   **Dev-Friendly Sandboxing:** Added a quick **Seed Data** and **Clear Data** button straight to the UI—and API backend—so you can quickly nuke your environment and repopulate synthetic mock data to test the clustering engine instantly.
+If `GEMINI_API_KEY` isn't set, or every Gemini model fails, the summary falls
+back to the first sample ticket. Successful summaries are cached in memory so
+re-opening the dashboard doesn't use up the free-tier rate limit.
 
-## Screenshots
+## Project layout
 
-![Dashboard View](assets/Screenshot_20260522_172153.png)
+```
+main.py           FastAPI app and endpoints
+clustering.py     embedding, HDBSCAN, impact score
+database.py       SQLite access
+llm.py            Gemini summaries with model fallback
+generate_data.py  synthetic tickets with correlated topics, tiers and regions
+static/index.html dashboard (plain HTML + Tailwind CDN)
+tests/            pytest suite
+```
 
-![Running Analytics](assets/Screenshot_20260522_172202.png)
+Design decisions and known limitations are written up in
+[REASONING.md](REASONING.md).
 
-![Custom Tickets](assets/Screenshot_20260522_171859.png)
+## Tests
 
-![Custom Tickets2](assets/Screenshot_20260522_171913.png)
+```bash
+pip install pytest httpx
+pytest
+```
+
+The tests swap the sentence-transformers model for a small fake embedder, so
+they run in about a second without downloading PyTorch or the model.

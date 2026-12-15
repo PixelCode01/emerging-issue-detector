@@ -2,7 +2,7 @@
 
 Here is the architecture and reasoning for this build. 
 
-I optimized this repo around a core constraint: **"simpler and easier is better."** 
+The main constraint I designed around: keep it simple enough to run with one command and no external services.
 
 ## System Architecture
 
@@ -35,12 +35,13 @@ The system expects records shaped like this:
 
 ## Core Decisions & Rejected Alternatives
 
-* **Sleek Vanilla UI (New):** Rather than spinning up a separate React/Next.js repository, I served a static HTML file equipped with Tailwind CSS natively through FastAPI. This guarantees the entire application boots on a single command without painful NPM dependency issues.
-* **Beating Rate Limits Gracefully (New):** Gemini's free tier is notoriously strict. Instead of building a complex Redis-backed queuing system, I wrapped the LLM logic in Python's native `@lru_cache`, keyed by immutable tuples. Identical requests instantly return the cached response, dodging rate limits flawlessly.
-* **Small Dataset "Hack" (New):** HDBSCAN usually marks tiny manual datasets (<10 tickets) as `-1` (Noise). To fix this for local sandbox testing, I implemented dynamic scaling for `min_cluster_size` and relaxed `min_samples=1` & epsilon thresholds. Now, it accurately clusters even the smallest micro-tests!
-* **HDBSCAN over K-Means:** K-Means forces you to guess `K` (the number of clusters) upfront. Support trends are entirely unpredictable. I went with HDBSCAN because it’s density-based—it discovers cluster counts organically and, most importantly, explicitly identifies "noise." It throws out the junk ("thx", "ping") so it doesn't skew the insights.
-* **Native SQLite BLOBs over Pinecone / `sqlite-vec`:** For a weekend-scope dataset (<100k tickets), pulling embeddings from standard SQLite disk storage into memory for SciKit is blazing fast. I explicitly avoided dedicated vector DBs to reduce network overhead, and I avoided `sqlite-vec` because it requires compiled C extensions. By serializing `.tobytes()` directly into a standard BLOB, I guarantee anyone cloning this won't walk into a "C-compiler hell" of missing libraries.
-* **No Heavy Orchestration:** I skipped LangChain and LlamaIndex entirely. They add unnecessary abstraction for this use case. I used a localized, lightweight HuggingFace transformer for raw embeddings, and direct API calls to Gemini to translate the mathematical clusters into human-readable summaries.
+* **Plain HTML UI:** The dashboard is one static HTML file with Tailwind from a CDN, served by FastAPI. No separate frontend build, so the whole thing starts with one command.
+* **Caching summaries:** Gemini's free tier rate-limits quickly, and the dashboard asks for every cluster's summary on each refresh. Successful summaries are cached in memory, keyed by the cluster's sample tickets. Failures aren't cached, so a rate-limit error doesn't stick.
+* **Small datasets:** With a handful of manually entered tickets HDBSCAN marks everything as noise. `min_cluster_size` scales down with the dataset size, and `min_samples=1` plus a cluster-selection epsilon let small groups form.
+* **Re-clustering everything on each run:** Embeddings are stored once, but HDBSCAN runs over all tickets each time `/analyze` is called. Clustering only the new tickets gave each batch its own cluster numbering starting at 0, which collided with the ids already in the database. At this size a full re-cluster takes well under a second.
+* **HDBSCAN over K-Means:** K-Means needs the number of clusters up front, and there's no way to know how many issues are trending. HDBSCAN is density-based: it finds the number of clusters itself and labels outliers as noise, so tickets like "thx" or "ping" don't get forced into a cluster.
+* **SQLite BLOBs over Pinecone / `sqlite-vec`:** For this size (well under 100k tickets) loading every embedding from SQLite into memory is fast enough. A hosted vector DB would add a network dependency, and `sqlite-vec` needs a compiled extension. Storing `ndarray.tobytes()` in a BLOB column works anywhere Python does.
+* **No LangChain / LlamaIndex:** The LLM part is one prompt per cluster, so a direct call to the Gemini SDK is simpler than a framework. Embeddings come from a small local model.
 
 ## Known Limitations
 
@@ -53,5 +54,5 @@ The system expects records shaped like this:
 If I were pushing this to production, the architecture would evolve incrementally:
 
 1. **Migrate to PostgreSQL + `pgvector`:** Instead of fracturing the architecture by sending vectors to a NoSQL DB like Qdrant or Pinecone, I would upgrade SQLite to Postgres. Keeping high-dimensional vectors and relational metadata (SDK versions, user tiers) in the same transactional database allows for incredibly powerful, complex correlation queries.
-2. **Online vs. Offline Clustering:** Re-running HDBSCAN on every API ingestion is computationally wasteful as volume scales. I would run a nightly offline batch job to establish canonical cluster baselines, and use fast KNN (K-Nearest Neighbors) to map incoming daytime traffic to those existing clusters in real-time.
-3. **Async Queueing & Docker:** Introduce Celery + Redis so heavy inference latency doesn't block the ingestion API, and Dockerize the pipeline for standardized deployment.
+2. **Online vs. Offline Clustering:** Re-running HDBSCAN over every ticket on each `/analyze` stops being cheap as volume grows, and cluster ids can shift between runs. I'd run a nightly batch job to establish stable clusters and use nearest-neighbour lookup to assign incoming tickets to them during the day.
+3. **Background jobs & Docker:** Move embedding and clustering into a worker queue (Celery + Redis or similar) so `/analyze` doesn't block a request, and add a Dockerfile.
