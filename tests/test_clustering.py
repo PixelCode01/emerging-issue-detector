@@ -1,0 +1,67 @@
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import clustering
+
+
+def add(db, text, tier="Free", minutes=0):
+    ts = (datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=minutes)).isoformat()
+    db.insert_ticket(str(uuid4()), text, ts, "v0.14", "eu-west", tier, "test")
+
+
+def labels_by_text(db):
+    with db.get_connection() as conn:
+        return dict(conn.execute("SELECT text, cluster_id FROM tickets").fetchall())
+
+
+def test_similar_tickets_end_up_together(db, fake_embedder):
+    for i in range(4):
+        add(db, f"login fails #{i}", minutes=i)
+        add(db, f"webhook timeout #{i}", minutes=10 + i)
+
+    clustering.process_tickets()
+    labels = labels_by_text(db)
+
+    login = {labels[f"login fails #{i}"] for i in range(4)}
+    webhook = {labels[f"webhook timeout #{i}"] for i in range(4)}
+    assert len(login) == 1 and len(webhook) == 1
+    assert login != webhook
+    assert -1 not in login | webhook
+
+
+def test_second_run_does_not_reuse_cluster_ids_for_new_topics(db, fake_embedder):
+    # Regression: only unclustered tickets used to be clustered, and HDBSCAN
+    # starts numbering at 0 every run, so the new billing cluster got the
+    # same id as the existing login cluster.
+    for i in range(4):
+        add(db, f"login fails #{i}", minutes=i)
+    clustering.process_tickets()
+
+    for i in range(4):
+        add(db, f"billing charged twice #{i}", minutes=10 + i)
+    clustering.process_tickets()
+
+    labels = labels_by_text(db)
+    login = {labels[f"login fails #{i}"] for i in range(4)}
+    billing = {labels[f"billing charged twice #{i}"] for i in range(4)}
+    assert login.isdisjoint(billing)
+
+
+def test_embeddings_are_stored_and_reused(db, fake_embedder):
+    for i in range(3):
+        add(db, f"crash on start #{i}", minutes=i)
+    clustering.process_tickets()
+    clustering.process_tickets()
+
+    assert fake_embedder.calls == 1
+    assert all(t["embedding"] is not None for t in db.get_all_tickets_for_clustering())
+
+
+def test_single_ticket_is_noise():
+    assert clustering.cluster_embeddings([[0.0, 1.0]]) == [-1]
+    assert clustering.cluster_embeddings([]) == []
+
+
+def test_impact_score_weights_tiers_case_insensitively():
+    tickets = [{"user_tier": "Enterprise"}, {"user_tier": "pro"}, {"user_tier": "Free"}, {"user_tier": None}]
+    assert clustering.calculate_impact_score(tickets) == 10 + 3 + 1 + 1

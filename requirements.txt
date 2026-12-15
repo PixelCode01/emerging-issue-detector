@@ -1,4 +1,4 @@
-# Tested on Python 3.11
+# Tested on Python 3.11 and 3.12
 fastapi
 uvicorn
 pydantic

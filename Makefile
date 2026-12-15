@@ -1,4 +1,4 @@
-.PHONY: install seed run
+.PHONY: install seed run test
 
 install:
 	python3 -m pip install -r requirements.txt
@@ -8,3 +8,6 @@ seed:
 
 run:
 	python3 -m uvicorn main:app --reload
+
+test:
+	python3 -m pytest
