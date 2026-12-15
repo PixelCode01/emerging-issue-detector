@@ -54,6 +54,15 @@ def insert_ticket(ticket_id, text, timestamp, sdk_version, region, user_tier, so
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ''', (ticket_id, text, timestamp, sdk_version, region, user_tier, source, embedding_bytes))
 
+def insert_tickets(rows):
+    """Insert many tickets in one transaction. rows: (id, text, timestamp, sdk_version, region, user_tier, source)."""
+    with get_connection() as conn:
+        conn.executemany('''
+            INSERT INTO tickets (id, text, timestamp, sdk_version, region, user_tier, source, embedding)
+            VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+        ''', rows)
+
+
 def get_all_tickets_for_clustering():
     """All tickets with their embeddings decoded (None if not embedded yet)."""
     with get_connection() as conn:

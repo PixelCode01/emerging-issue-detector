@@ -63,3 +63,18 @@ def test_clear(client):
     ingest(client, "x")
     assert client.post("/clear").status_code == 200
     assert client.get("/tickets").json() == {"tickets": []}
+
+
+def test_batch_ingest(client):
+    tickets = [{"text": f"login fails {i}", "sdk_version": "v1", "region": "eu"} for i in range(3)]
+    res = client.post("/ingest/batch", json={"tickets": tickets})
+    assert res.status_code == 200
+    assert res.json()["count"] == 3 and len(set(res.json()["ticket_ids"])) == 3
+    assert client.get("/health").json()["total_tickets"] == 3
+
+
+def test_batch_ingest_is_all_or_nothing(client):
+    tickets = [{"text": "ok", "sdk_version": "v1", "region": "eu"}, {"text": " ", "sdk_version": "v1", "region": "eu"}]
+    assert client.post("/ingest/batch", json={"tickets": tickets}).status_code == 422
+    assert client.post("/ingest/batch", json={"tickets": []}).status_code == 422
+    assert client.get("/health").json()["total_tickets"] == 0

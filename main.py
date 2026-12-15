@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from database import get_connection, init_db, insert_ticket, get_all_tickets, clear_all_tickets
+from database import get_connection, init_db, insert_ticket, insert_tickets, get_all_tickets, clear_all_tickets
 from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score
 from llm import generate_pm_insight
 from generate_data import main as generate_test_data_script
@@ -56,6 +56,13 @@ class TicketIngestRequest(BaseModel):
         if not value:
             raise ValueError("must not be blank")
         return value
+
+class BatchIngestRequest(BaseModel):
+    tickets: List[TicketIngestRequest] = Field(..., min_length=1, max_length=1000)
+
+class BatchIngestResponse(BaseModel):
+    ticket_ids: List[str]
+    count: int
 
 class TicketIngestResponse(BaseModel):
     ticket_id: str
@@ -171,6 +178,29 @@ def ingest_ticket(ticket: TicketIngestRequest):
     except Exception as e:
         logger.error(f"Failed to ingest ticket: {e}")
         return JSONResponse(status_code=500, content={"error": "Ingestion failed"})
+
+@app.post("/ingest/batch", response_model=BatchIngestResponse)
+def ingest_batch(batch: BatchIngestRequest):
+    """
+    Stores up to 1000 tickets in one request, all or nothing.
+
+    Sample Response:
+    {
+      "ticket_ids": ["8b51d6ed-...", "..."],
+      "count": 2
+    }
+    """
+    now = datetime.now(timezone.utc).isoformat()
+    rows = [
+        (str(uuid.uuid4()), t.text, now, t.sdk_version, t.region, t.user_tier, t.source)
+        for t in batch.tickets
+    ]
+    try:
+        insert_tickets(rows)
+    except Exception as e:
+        logger.error(f"Failed to ingest batch: {e}")
+        return JSONResponse(status_code=500, content={"error": "Ingestion failed"})
+    return BatchIngestResponse(ticket_ids=[r[0] for r in rows], count=len(rows))
 
 @app.post("/analyze", response_model=AnalyzeResponse)
 def analyze():
