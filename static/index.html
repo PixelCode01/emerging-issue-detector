@@ -33,6 +33,10 @@
                 <div class="flex justify-between items-center mb-4">
                     <h2 class="text-xl font-semibold text-white">Simulate Incoming Ticket</h2>
                     <div class="flex gap-2">
+                        <label for="csv-input" title="CSV with columns text, sdk_version, region and optionally user_tier, source, timestamp" class="cursor-pointer text-xs bg-indigo-900/50 hover:bg-indigo-800/60 text-indigo-200 font-medium py-1 px-3 rounded transition flex items-center border border-indigo-800/50">
+                            Import CSV
+                        </label>
+                        <input id="csv-input" type="file" accept=".csv,text/csv" class="hidden">
                         <button id="clear-btn" class="text-xs bg-rose-900/50 hover:bg-rose-800/60 text-rose-300 font-medium py-1 px-3 rounded transition flex items-center border border-rose-800/50">
                             Clear Data
                         </button>
@@ -344,6 +348,74 @@
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             })[ch]);
         }
+
+        // ---- CSV import ----
+        // Parses quoted fields, escaped quotes ("") and newlines inside quotes.
+        function parseCsv(text) {
+            const rows = [];
+            let row = [], field = '', quoted = false;
+            for (let i = 0; i < text.length; i++) {
+                const ch = text[i];
+                if (quoted) {
+                    if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; }
+                    else if (ch === '"') quoted = false;
+                    else field += ch;
+                } else if (ch === '"') quoted = true;
+                else if (ch === ',') { row.push(field); field = ''; }
+                else if (ch === '\n' || ch === '\r') {
+                    if (ch === '\r' && text[i + 1] === '\n') i++;
+                    row.push(field); rows.push(row); row = []; field = '';
+                } else field += ch;
+            }
+            if (field || row.length) { row.push(field); rows.push(row); }
+            return rows.filter(r => r.some(cell => cell.trim()));
+        }
+
+        function csvToTickets(text) {
+            const [header, ...rows] = parseCsv(text.replace(/^\uFEFF/, ''));
+            if (!header) throw new Error('The file is empty.');
+            const cols = header.map(h => h.trim().toLowerCase());
+            for (const required of ['text', 'sdk_version', 'region']) {
+                if (!cols.includes(required)) throw new Error(`Missing column "${required}".`);
+            }
+            const tiers = { free: 'Free', pro: 'Pro', enterprise: 'Enterprise' };
+            const tickets = [], skipped = [];
+            rows.forEach((cells, i) => {
+                const rec = Object.fromEntries(cols.map((c, j) => [c, (cells[j] || '').trim()]));
+                if (!rec.text || !rec.sdk_version || !rec.region) { skipped.push(i + 1); return; }
+                const ticket = { text: rec.text.slice(0, 5000), sdk_version: rec.sdk_version, region: rec.region,
+                                 user_tier: tiers[(rec.user_tier || 'free').toLowerCase()] || 'Free' };
+                if (rec.source) ticket.source = rec.source;
+                if (rec.timestamp && !isNaN(Date.parse(rec.timestamp))) ticket.timestamp = new Date(rec.timestamp).toISOString();
+                tickets.push(ticket);
+            });
+            return { tickets, skipped };
+        }
+
+        const csvInput = document.getElementById('csv-input');
+        csvInput.addEventListener('change', async () => {
+            const file = csvInput.files[0];
+            csvInput.value = '';
+            if (!file) return;
+            try {
+                const { tickets, skipped } = csvToTickets(await file.text());
+                let imported = 0;
+                for (let i = 0; i < tickets.length; i += 1000) {
+                    const res = await fetch('/ingest/batch', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ tickets: tickets.slice(i, i + 1000) }),
+                    });
+                    if (!res.ok) throw new Error(`Import stopped after ${imported} tickets (server said ${res.status}).`);
+                    imported += (await res.json()).count;
+                }
+                alert(`Imported ${imported} tickets` + (skipped.length ? `, skipped ${skipped.length} rows missing text, sdk_version or region (data rows ${skipped.slice(0, 10).join(', ')}${skipped.length > 10 ? ', ...' : ''}).` : '.') + ' Run the clustering engine to group them.');
+                await fetchHealth();
+                await fetchTickets();
+            } catch (err) {
+                alert('Could not import that file: ' + err.message);
+            }
+        });
 
         async function fetchHealth() {
             try {

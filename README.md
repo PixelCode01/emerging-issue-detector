@@ -47,6 +47,11 @@ analysis run.
 Tickets can carry a `timestamp` when you import older data; otherwise the time
 of ingest is used.
 
+The dashboard's **Import CSV** button loads a ticket export straight from a
+file. It needs `text`, `sdk_version` and `region` columns; `user_tier`,
+`source` and `timestamp` are optional. Rows missing a required value are
+skipped and reported, and the rest are sent through `/ingest/batch`.
+
 ```json
 {
   "cluster_id": 0,
