@@ -1,0 +1,31 @@
+from datetime import datetime, timedelta, timezone
+
+from trends import cluster_trend
+
+NOW = datetime(2026, 1, 10, 12, 0, tzinfo=timezone.utc)
+
+
+def ago(hours):
+    return (NOW - timedelta(hours=hours)).isoformat()
+
+
+def test_rising():
+    stamps = [ago(1)] * 6 + [ago(30)] * 2
+    assert cluster_trend(stamps, NOW) == {"recent": 6, "previous": 2, "growth": 2.0, "label": "rising"}
+
+
+def test_new_falling_steady_quiet():
+    assert cluster_trend([ago(2)], NOW)["label"] == "new"
+    assert cluster_trend([ago(2)] + [ago(30)] * 4, NOW)["label"] == "falling"
+    assert cluster_trend([ago(2)] * 3 + [ago(30)] * 3, NOW)["label"] == "steady"
+    assert cluster_trend([ago(24 * 10)], NOW)["label"] == "quiet"
+
+
+def test_small_counts_are_not_a_spike():
+    assert cluster_trend([ago(1), ago(2), ago(30)], NOW)["label"] == "steady"
+
+
+def test_window_size_and_naive_timestamps():
+    naive = (NOW - timedelta(hours=50)).replace(tzinfo=None).isoformat()
+    assert cluster_trend([naive], NOW, window_hours=72)["recent"] == 1
+    assert cluster_trend(["not a date", ago(1)], NOW)["recent"] == 1

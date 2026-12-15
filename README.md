@@ -37,6 +37,15 @@ analysis run.
 3. `GET /insights` returns one entry per cluster with its size, most common SDK
    version and region, two sample tickets, a summary, and an impact score
    (Enterprise ticket = 10, Pro = 3, Free = 1). Clusters are sorted by impact.
+4. Each cluster also gets a trend: how many of its tickets arrived in the last
+   24 hours compared with the 24 hours before. That's labelled `new`, `rising`
+   (at least 3 tickets and double the previous day), `steady`, `falling` or
+   `quiet`. `GET /insights?sort=growth` puts rising and new issues first, and
+   `window_hours` changes the window. This is what separates an issue that's
+   spiking right now from one that's simply been around a long time.
+
+Tickets can carry a `timestamp` when you import older data; otherwise the time
+of ingest is used.
 
 ```json
 {
@@ -48,7 +57,8 @@ analysis run.
   "samples": [
     "Critical: Events dropping in eu-west blocking downstream pipelines due to webhook timeouts!",
     "Getting webhook timeouts constantly."
-  ]
+  ],
+  "trend": { "recent": 42, "previous": 0, "growth": null, "label": "new" }
 }
 ```
 
@@ -64,6 +74,7 @@ re-opening the dashboard doesn't use up the free-tier rate limit.
 ```
 main.py           FastAPI app and endpoints
 clustering.py     embedding, HDBSCAN, impact score
+trends.py         new / rising / falling labels per cluster
 database.py       SQLite access
 llm.py            Gemini summaries with model fallback
 generate_data.py  synthetic tickets with correlated topics, tiers and regions

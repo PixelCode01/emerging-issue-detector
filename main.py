@@ -4,12 +4,13 @@ import uuid
 import sqlite3
 from typing import List, Literal, Optional
 from collections import Counter
-from datetime import datetime, timezone
-from fastapi import FastAPI, Request
+from datetime import datetime, timedelta, timezone
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
+from trends import cluster_trend
 from database import get_connection, init_db, insert_ticket, insert_tickets, get_all_tickets, clear_all_tickets
 from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score
 from llm import generate_pm_insight
@@ -48,6 +49,18 @@ class TicketIngestRequest(BaseModel):
     region: str = Field(..., min_length=1, max_length=50, description="Region where the ticket originated")
     user_tier: Literal["Free", "Pro", "Enterprise"] = Field("Free", description="Used for the impact score")
     source: str = Field("api", max_length=50, description="Where the ticket came from (email, slack, ...)")
+    timestamp: Optional[datetime] = Field(None, description="When the ticket was created; defaults to now. Use it when importing older tickets.")
+
+    @field_validator("timestamp")
+    @classmethod
+    def not_in_future(cls, value):
+        if value is None:
+            return value
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        if value > datetime.now(timezone.utc) + timedelta(hours=1):
+            raise ValueError("timestamp is in the future")
+        return value
 
     @field_validator("text", "sdk_version", "region", "source")
     @classmethod
@@ -82,6 +95,12 @@ class ClusterMetadata(BaseModel):
     top_sdk_version: str
     top_region: str
 
+class ClusterTrend(BaseModel):
+    recent: int
+    previous: int
+    growth: Optional[float]
+    label: Literal["new", "rising", "steady", "falling", "quiet"]
+
 class ClusterInsight(BaseModel):
     cluster_id: int
     size: int
@@ -89,6 +108,7 @@ class ClusterInsight(BaseModel):
     metadata: ClusterMetadata
     summary: str
     samples: List[str]
+    trend: ClusterTrend
 
 class InsightsResponse(BaseModel):
     clusters: List[ClusterInsight]
@@ -168,7 +188,7 @@ def ingest_ticket(ticket: TicketIngestRequest):
         insert_ticket(
             ticket_id=ticket_id,
             text=ticket.text,
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=(ticket.timestamp or datetime.now(timezone.utc)).isoformat(),
             sdk_version=ticket.sdk_version,
             region=ticket.region,
             user_tier=ticket.user_tier,
@@ -192,7 +212,8 @@ def ingest_batch(batch: BatchIngestRequest):
     """
     now = datetime.now(timezone.utc).isoformat()
     rows = [
-        (str(uuid.uuid4()), t.text, now, t.sdk_version, t.region, t.user_tier, t.source)
+        (str(uuid.uuid4()), t.text, t.timestamp.isoformat() if t.timestamp else now,
+         t.sdk_version, t.region, t.user_tier, t.source)
         for t in batch.tickets
     ]
     try:
@@ -233,7 +254,10 @@ def analyze():
         return JSONResponse(status_code=500, content={"error": "Analysis failed"})
 
 @app.get("/insights", response_model=InsightsResponse)
-def get_insights():
+def get_insights(
+    window_hours: int = Query(24, ge=1, le=720, description="Size of the trend window"),
+    sort: Literal["impact", "growth"] = Query("impact", description="Rank by impact score or by recent growth"),
+):
     """
     Returns ranked clusters grouped with metadata, ordered by impact score.
     
@@ -294,11 +318,16 @@ def get_insights():
                     top_region=regions.most_common(1)[0][0] if regions else "unknown",
                 ),
                 summary=insight_summary,
-                samples=list(samples)
+                samples=list(samples),
+                trend=ClusterTrend(**cluster_trend([t['timestamp'] for t in tickets], window_hours=window_hours)),
             ))
             
-        # Rank by impact score descending
-        insights.sort(key=lambda x: x.impact_score, reverse=True)
+        if sort == "growth":
+            # Rising and new issues first, then by how many arrived recently.
+            order = {"rising": 0, "new": 1, "steady": 2, "falling": 3, "quiet": 4}
+            insights.sort(key=lambda x: (order[x.trend.label], -x.trend.recent, -x.impact_score))
+        else:
+            insights.sort(key=lambda x: x.impact_score, reverse=True)
         return InsightsResponse(clusters=insights)
         
     except Exception as e:

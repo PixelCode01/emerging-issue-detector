@@ -98,7 +98,15 @@
 
         <section class="space-y-6">
             <div class="flex items-center justify-between border-b border-slate-700 pb-4">
-                <h2 class="text-2xl font-semibold text-white">Analysis & Insights</h2>
+                <div class="flex items-center gap-4">
+                    <h2 class="text-2xl font-semibold text-white">Analysis & Insights</h2>
+                    <label class="text-sm text-slate-400">Sort by
+                        <select id="sort-select" class="ml-1 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200">
+                            <option value="impact">Impact</option>
+                            <option value="growth">Growth (last 24h)</option>
+                        </select>
+                    </label>
+                </div>
                 <button id="rerun-btn" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 px-6 rounded-md transition duration-150 shadow flex items-center disabled:opacity-50">
                     <svg id="rerun-spinner" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -132,6 +140,23 @@
         const rerunSpinner = document.getElementById('rerun-spinner');
         const progressContainer = document.getElementById('progress-container');
         const insightsContainer = document.getElementById('insights-container');
+        const sortSelect = document.getElementById('sort-select');
+        sortSelect.addEventListener('change', () => fetchInsights());
+
+        const TREND_STYLES = {
+            rising: 'bg-rose-900/60 text-rose-300 border border-rose-700',
+            new: 'bg-amber-900/60 text-amber-300 border border-amber-700',
+            steady: 'bg-slate-700 text-slate-300',
+            falling: 'bg-emerald-900/60 text-emerald-300 border border-emerald-800',
+            quiet: 'bg-slate-800 text-slate-500',
+        };
+
+        function trendBadge(trend) {
+            if (!trend) return '';
+            const arrow = { rising: '▲', new: '●', falling: '▼' }[trend.label] || '';
+            const detail = `${trend.recent} in last 24h, ${trend.previous} the day before`;
+            return `<span title="${esc(detail)}" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${TREND_STYLES[trend.label] || ''}">${arrow} ${esc(trend.label)}</span>`;
+        }
         const emptyState = document.getElementById('empty-state');
         const seedBtn = document.getElementById('seed-btn');
         const seedSpinner = document.getElementById('seed-spinner');
@@ -253,7 +278,7 @@
 
         async function fetchInsights() {
             try {
-                const res = await fetch('/insights');
+                const res = await fetch('/insights?sort=' + encodeURIComponent(sortSelect.value));
                 const data = await res.json();
                 
                 insightsContainer.innerHTML = '';
@@ -276,6 +301,7 @@
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-700 text-slate-300">
                                 Cluster #${esc(c.cluster_id)}
                             </span>
+                            ${trendBadge(c.trend)}
                             <div class="flex items-center space-x-2">
                                 <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Impact</span>
                                 <span class="text-lg font-bold text-rose-400">${esc(c.impact_score)}</span>

@@ -78,3 +78,38 @@ def test_batch_ingest_is_all_or_nothing(client):
     assert client.post("/ingest/batch", json={"tickets": tickets}).status_code == 422
     assert client.post("/ingest/batch", json={"tickets": []}).status_code == 422
     assert client.get("/health").json()["total_tickets"] == 0
+
+
+def test_insights_show_which_cluster_is_rising(client):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    tickets = []
+    # webhooks: 6 in the last day, 1 the day before -> rising
+    for i in range(6):
+        tickets.append({"text": f"webhook retries {i}", "sdk_version": "v1", "region": "eu",
+                        "timestamp": (now - timedelta(hours=i + 1)).isoformat()})
+    tickets.append({"text": "webhook retries old", "sdk_version": "v1", "region": "eu",
+                    "timestamp": (now - timedelta(hours=30)).isoformat()})
+    # login: all from last week, enterprise so it has the higher impact -> quiet
+    for i in range(4):
+        tickets.append({"text": f"login broken {i}", "sdk_version": "v1", "region": "eu", "user_tier": "Enterprise",
+                        "timestamp": (now - timedelta(days=5, hours=i)).isoformat()})
+    assert client.post("/ingest/batch", json={"tickets": tickets}).status_code == 200
+    client.post("/analyze")
+
+    by_impact = client.get("/insights").json()["clusters"]
+    assert "login" in by_impact[0]["samples"][0]
+    assert by_impact[0]["trend"]["label"] == "quiet"
+
+    by_growth = client.get("/insights?sort=growth").json()["clusters"]
+    assert "webhook" in by_growth[0]["samples"][0]
+    assert by_growth[0]["trend"] == {"recent": 6, "previous": 1, "growth": 5.0, "label": "rising"}
+
+    wide = client.get("/insights?window_hours=168").json()["clusters"]
+    login = next(c for c in wide if "login" in c["samples"][0])
+    assert login["trend"]["recent"] == 4
+
+
+def test_ingest_rejects_future_timestamp(client):
+    body = {"text": "x", "sdk_version": "v1", "region": "eu", "timestamp": "2999-01-01T00:00:00Z"}
+    assert client.post("/ingest", json=body).status_code == 422
