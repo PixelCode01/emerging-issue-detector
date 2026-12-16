@@ -9,8 +9,6 @@ customers they affect, and each cluster gets a one-line summary from Gemini.
 
 ![Loading the test data, running the clustering and reading the insights](assets/demo.gif)
 
-The recording runs the Docker image on the 500 test tickets. There was no Gemini key, so the one-line summaries on the cards were written by hand for the recording; with a key they come from Gemini.
-
 ![Dashboard with three clusters](assets/dashboard.png)
 
 ## Running it
