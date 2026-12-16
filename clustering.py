@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 
 import hdbscan
@@ -58,6 +59,47 @@ def is_chatter(text):
     return all(w in CHATTER_WORDS for w in words)
 
 
+# Clusters whose mean embeddings are at least this similar (cosine) are
+# merged after HDBSCAN. On the seed data the same webhook incident came out
+# as three clusters at 0.48-0.67 similarity, while unrelated issues were at
+# 0.24 or below.
+MERGE_SIMILARITY = float(os.environ.get("CLUSTER_MERGE_SIMILARITY", "0.45"))
+
+
+def merge_similar_clusters(embeddings, labels, threshold=None):
+    """Merge clusters whose centroids are close, then renumber them 0..n-1."""
+    threshold = MERGE_SIMILARITY if threshold is None else threshold
+    embeddings = np.asarray(embeddings, dtype=np.float32)
+    ids = sorted(set(labels) - {NOISE})
+    if len(ids) < 2:
+        return list(labels)
+    centroids = []
+    for cid in ids:
+        c = embeddings[[i for i, label in enumerate(labels) if label == cid]].mean(axis=0)
+        centroids.append(c / (np.linalg.norm(c) or 1.0))
+    centroids = np.vstack(centroids)
+    sim = centroids @ centroids.T
+
+    parent = list(range(len(ids)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a in range(len(ids)):
+        for b in range(a + 1, len(ids)):
+            if sim[a, b] >= threshold:
+                parent[find(b)] = find(a)
+
+    root_to_new = {}
+    mapping = {}
+    for idx, cid in enumerate(ids):
+        mapping[cid] = root_to_new.setdefault(find(idx), len(root_to_new))
+    return [mapping.get(label, NOISE) for label in labels]
+
+
 def cluster_embeddings(embeddings):
     """Return one HDBSCAN label per row; -1 means noise.
 
@@ -74,7 +116,8 @@ def cluster_embeddings(embeddings):
         min_samples=1,
         cluster_selection_epsilon=0.8,
     )
-    return [int(label) for label in clusterer.fit_predict(embeddings)]
+    labels = [int(label) for label in clusterer.fit_predict(embeddings)]
+    return merge_similar_clusters(embeddings, labels)
 
 
 def process_tickets():

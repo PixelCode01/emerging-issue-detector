@@ -305,7 +305,8 @@ def get_insights(
             regions = Counter([t['region'] for t in tickets])
             
             # 2 samples
-            samples = tuple([t['text'] for t in tickets[:2]])
+            # Two different example tickets; many are word-for-word repeats.
+            samples = tuple(dict.fromkeys(t['text'] for t in tickets))[:2]
             
             insight_summary = generate_pm_insight(samples)
             

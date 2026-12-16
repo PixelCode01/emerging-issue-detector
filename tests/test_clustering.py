@@ -88,3 +88,22 @@ def test_chatter_tickets_are_noise(db, fake_embedder):
     assert {labels[t] for t in ["thx", "ok thanks", "any update?", "ping"]} == {-1}
     assert -1 not in {labels[f"login fails #{i}"] for i in range(4)}
     assert -1 not in {labels[f"webhook timeout #{i}"] for i in range(4)}
+
+
+def test_close_clusters_are_merged_and_renumbered():
+    import numpy as np
+    a = np.array([1.0, 0.0, 0.0])
+    a2 = np.array([0.9, 0.3, 0.0])   # cosine ~0.95 with a
+    b = np.array([0.0, 0.0, 1.0])
+    emb = [a, a, a2, a2, b, b, a]
+    labels = [5, 5, 7, 7, 2, 2, -1]
+    merged = clustering.merge_similar_clusters(emb, labels, threshold=0.45)
+    assert merged[0] == merged[2] and merged[4] != merged[0]
+    assert merged[-1] == -1
+    assert set(merged) - {-1} == {0, 1}
+
+
+def test_merge_leaves_dissimilar_clusters_alone():
+    import numpy as np
+    emb = [np.eye(3)[0], np.eye(3)[1], np.eye(3)[2]]
+    assert clustering.merge_similar_clusters(emb, [0, 1, 2], threshold=0.45) == [0, 1, 2]
