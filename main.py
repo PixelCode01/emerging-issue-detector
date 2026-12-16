@@ -60,7 +60,9 @@ class TicketIngestRequest(BaseModel):
             value = value.replace(tzinfo=timezone.utc)
         if value > datetime.now(timezone.utc) + timedelta(hours=1):
             raise ValueError("timestamp is in the future")
-        return value
+        # Stored as text and sorted as text, so every row has to use the same
+        # offset: 10:00+05:30 would otherwise sort after 05:00+00:00.
+        return value.astimezone(timezone.utc)
 
     @field_validator("text", "sdk_version", "region", "source")
     @classmethod

@@ -113,3 +113,13 @@ def test_insights_show_which_cluster_is_rising(client):
 def test_ingest_rejects_future_timestamp(client):
     body = {"text": "x", "sdk_version": "v1", "region": "eu", "timestamp": "2999-01-01T00:00:00Z"}
     assert client.post("/ingest", json=body).status_code == 422
+
+
+def test_timestamps_with_offsets_sort_by_real_time(client):
+    base = {"sdk_version": "v1", "region": "eu-west"}
+    client.post("/ingest", json={**base, "text": "earlier, sent from India", "timestamp": "2026-03-01T10:00:00+05:30"})
+    client.post("/ingest", json={**base, "text": "later, sent in UTC", "timestamp": "2026-03-01T05:00:00Z"})
+
+    tickets = client.get("/tickets").json()["tickets"]
+    assert [t["text"] for t in tickets] == ["later, sent in UTC", "earlier, sent from India"]
+    assert tickets[1]["timestamp"] == "2026-03-01T04:30:00+00:00"
