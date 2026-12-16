@@ -54,3 +54,17 @@ def cluster_trend(timestamps, now=None, window_hours=24):
 
     growth = round((recent - previous) / previous, 2) if previous else None
     return {"recent": recent, "previous": previous, "growth": growth, "label": label}
+
+
+def daily_counts(timestamps, now=None, days=14):
+    """Tickets per 24-hour step over the last `days` days, oldest first."""
+    now = now or datetime.now(timezone.utc)
+    counts = [0] * days
+    for value in timestamps:
+        ts = parse_timestamp(value)
+        if ts is None or ts > now:
+            continue
+        age = int((now - ts) / timedelta(days=1))
+        if age < days:
+            counts[days - 1 - age] += 1
+    return counts

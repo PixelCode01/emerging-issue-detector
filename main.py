@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from trends import cluster_trend, parse_timestamp
+from trends import cluster_trend, daily_counts, parse_timestamp
 from database import to_vector, get_cluster_states, get_connection, init_db, set_cluster_state, insert_ticket, insert_tickets, get_all_tickets, clear_all_tickets
 from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score, representative_texts
 from llm import generate_pm_insight
@@ -119,6 +119,7 @@ class ClusterInsight(BaseModel):
     samples: List[str]
     keywords: List[str] = []
     trend: ClusterTrend
+    daily: List[int] = Field([], description="Tickets per day over the last 14 days, oldest first")
     name: Optional[str] = None
     status: Literal["open", "resolved", "reopened"] = "open"
     resolved_at: Optional[str] = None
@@ -353,6 +354,7 @@ def get_insights(
                 samples=list(samples),
                 keywords=keywords.get(c_id, []),
                 trend=ClusterTrend(**cluster_trend([t['timestamp'] for t in tickets], window_hours=window_hours)),
+                daily=daily_counts([t['timestamp'] for t in tickets]),
                 **resolution(states.get(c_id), tickets),
             ))
             

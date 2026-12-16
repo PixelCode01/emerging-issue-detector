@@ -73,6 +73,8 @@ has the embedding model built in, so nothing is downloaded at run time. Pass
    `quiet`. `GET /insights?sort=growth` puts rising and new issues first, and
    `window_hours` changes the window. This is what separates an issue that's
    spiking right now from one that's simply been around a long time.
+   `daily` holds the ticket count for each of the last 14 days, which the
+   dashboard draws as a small bar chart on every cluster card.
 
 Tickets can carry a `timestamp` when you import older data; otherwise the time
 of ingest is used.
@@ -95,6 +97,7 @@ skipped and reported, and the rest are sent through `/ingest/batch`.
   ],
   "keywords": ["webhook timeouts", "downstream pipelines", "events dropping"],
   "trend": { "recent": 42, "previous": 0, "growth": null, "label": "new" },
+  "daily": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 42],
   "name": "EU webhook timeouts",
   "status": "reopened",
   "resolved_at": "2026-12-14T09:30:00+00:00",

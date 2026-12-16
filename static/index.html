@@ -158,6 +158,27 @@
             quiet: 'bg-slate-800 text-slate-500',
         };
 
+        // Tickets per day for the last 14 days as small bars; hover a bar for its count.
+        function sparkline(daily) {
+            if (!daily || !daily.length) return '';
+            const max = Math.max(...daily, 1), w = 8, gap = 2, h = 28;
+            const today = new Date();
+            const bars = daily.map((n, i) => {
+                const day = new Date(today - (daily.length - 1 - i) * 864e5)
+                    .toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                const bh = n ? Math.max(2, Math.round(n / max * h)) : 1;
+                const fill = n ? '#818cf8' : '#475569';
+                return `<g><title>${esc(day)}: ${n} ticket${n === 1 ? '' : 's'}</title>`
+                    + `<rect x="${i * (w + gap)}" y="0" width="${w + gap}" height="${h}" fill="transparent"/>`
+                    + `<rect x="${i * (w + gap) + gap / 2}" y="${h - bh}" width="${w}" height="${bh}" rx="1" fill="${fill}"/></g>`;
+            }).join('');
+            const width = daily.length * (w + gap);
+            return `<div class="mb-4">
+                <div class="flex justify-between text-xs text-slate-400 mb-1"><span>Last ${daily.length} days</span><span>peak ${max}/day</span></div>
+                <svg viewBox="0 0 ${width} ${h}" width="100%" height="${h}" preserveAspectRatio="none" role="img"
+                     aria-label="Tickets per day: ${daily.join(', ')}">${bars}</svg></div>`;
+        }
+
         function trendBadge(trend) {
             if (!trend) return '';
             const arrow = { rising: '▲', new: '●', falling: '▼' }[trend.label] || '';
@@ -376,6 +397,7 @@
                             ${(c.keywords || []).map(k => `<span class="text-xs px-2 py-0.5 rounded bg-indigo-900/40 text-indigo-200 border border-indigo-800/50">${esc(k)}</span>`).join('')}
                         </div>
                         
+                        ${sparkline(c.daily)}
                         <div class="grid grid-cols-2 gap-4 mb-4 mt-auto">
                             <div class="bg-slate-900 rounded-lg p-3 border border-slate-700/50">
                                 <span class="block text-xs font-medium text-slate-400 uppercase tracking-wide">Top Region</span>

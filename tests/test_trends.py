@@ -36,3 +36,10 @@ def test_old_cluster_with_a_quiet_day_is_not_new():
     assert cluster_trend(stamps, NOW)["label"] == "steady"
     stamps = [ago(24 * 10)] * 20 + [ago(2)] * 5
     assert cluster_trend(stamps, NOW)["label"] == "rising"
+
+
+def test_daily_counts():
+    from trends import daily_counts
+    counts = daily_counts([ago(1), ago(2), ago(30), ago(24 * 13 + 1), ago(24 * 20), ago(-5), "junk"], NOW)
+    assert len(counts) == 14
+    assert counts[-1] == 2 and counts[-2] == 1 and counts[0] == 1 and sum(counts) == 4
