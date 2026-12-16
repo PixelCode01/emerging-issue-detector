@@ -351,9 +351,12 @@
                             </div>
                         </div>
                         
-                        <h3 class="text-lg font-semibold text-white mb-4 line-clamp-3 leading-snug">
+                        <h3 class="text-lg font-semibold text-white mb-3 line-clamp-3 leading-snug">
                             &ldquo;${esc(c.summary)}&rdquo;
                         </h3>
+                        <div class="flex flex-wrap gap-1.5 mb-4">
+                            ${(c.keywords || []).map(k => `<span class="text-xs px-2 py-0.5 rounded bg-indigo-900/40 text-indigo-200 border border-indigo-800/50">${esc(k)}</span>`).join('')}
+                        </div>
                         
                         <div class="grid grid-cols-2 gap-4 mb-4 mt-auto">
                             <div class="bg-slate-900 rounded-lg p-3 border border-slate-700/50">

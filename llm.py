@@ -11,15 +11,20 @@ logger = logging.getLogger(__name__)
 _cache: dict[tuple[str, ...], str] = {}
 
 
-def generate_pm_insight(sample_tickets: tuple[str, ...]) -> str:
+def generate_pm_insight(sample_tickets: tuple[str, ...], fallback: str = "") -> str:
     """
     Generates a single-sentence product manager insight from sample tickets
     using Gemini, trying each model in turn. Results are cached per set of samples.
+    Without a key, or if every model fails, returns `fallback` (the cluster's
+    keywords) or else the first sample.
     """
     if sample_tickets in _cache:
         return _cache[sample_tickets]
 
-    fallback_text = f"Needs Review: {sample_tickets[0][:80]}..." if sample_tickets else "Needs Review: No tickets provided."
+    if fallback:
+        fallback_text = fallback
+    else:
+        fallback_text = f"Needs Review: {sample_tickets[0][:80]}..." if sample_tickets else "Needs Review: No tickets provided."
     
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:

@@ -28,8 +28,9 @@ def test_ingest_analyze_insights(client):
     assert clusters[0]["impact_score"] == 40
     assert "login" in clusters[0]["samples"][0]
     assert clusters[0]["metadata"] == {"top_sdk_version": "v0.15", "top_region": "us-east"}
-    # no GEMINI_API_KEY in tests, so the summary falls back to a sample
-    assert clusters[0]["summary"].startswith("Needs Review:")
+    # no GEMINI_API_KEY in tests, so the summary is built from the keywords
+    assert any("login" in k for k in clusters[0]["keywords"])
+    assert clusters[0]["summary"].startswith("Tickets about") and "login" in clusters[0]["summary"]
 
     health = client.get("/health").json()
     assert health["total_tickets"] == 8 and health["cluster_count"] == 2
@@ -154,7 +155,7 @@ def test_cluster_summaries_are_fetched_concurrently(client, monkeypatch):
 
     running, peak, lock = 0, 0, threading.Lock()
 
-    def slow_summary(samples):
+    def slow_summary(samples, fallback=""):
         nonlocal running, peak
         with lock:
             running += 1

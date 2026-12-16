@@ -17,6 +17,7 @@ from trends import cluster_trend
 from database import get_connection, init_db, insert_ticket, insert_tickets, get_all_tickets, clear_all_tickets
 from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score
 from llm import generate_pm_insight
+from keywords import cluster_keywords, describe
 from concurrent.futures import ThreadPoolExecutor
 from generate_data import main as generate_test_data_script
 
@@ -116,6 +117,7 @@ class ClusterInsight(BaseModel):
     metadata: ClusterMetadata
     summary: str
     samples: List[str]
+    keywords: List[str] = []
     trend: ClusterTrend
 
 class InsightsResponse(BaseModel):
@@ -310,8 +312,11 @@ def get_insights(
             c_id: tuple(dict.fromkeys(t['text'] for t in tickets))[:2]  # two different examples
             for c_id, tickets in clusters_map.items()
         }
+        keywords = cluster_keywords({c_id: [t['text'] for t in tickets] for c_id, tickets in clusters_map.items()})
         with ThreadPoolExecutor(max_workers=SUMMARY_WORKERS) as pool:
-            summaries = dict(zip(sample_sets, pool.map(generate_pm_insight, sample_sets.values())))
+            summaries = dict(zip(sample_sets, pool.map(
+                lambda c_id: generate_pm_insight(sample_sets[c_id], describe(keywords.get(c_id, []))),
+                sample_sets)))
 
         insights = []
         for c_id, tickets in clusters_map.items():
@@ -334,6 +339,7 @@ def get_insights(
                 ),
                 summary=insight_summary,
                 samples=list(samples),
+                keywords=keywords.get(c_id, []),
                 trend=ClusterTrend(**cluster_trend([t['timestamp'] for t in tickets], window_hours=window_hours)),
             ))
             

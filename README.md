@@ -5,7 +5,8 @@
 Groups incoming support tickets by meaning so a PM can see which problems are
 growing, instead of reading tickets one by one. Tickets are embedded with
 `sentence-transformers`, clustered with HDBSCAN, ranked by how many (and which)
-customers they affect, and each cluster gets a one-line summary from Gemini.
+customers they affect, and each cluster gets a one-line summary from Gemini, or from its keywords
+when there's no API key.
 
 ![Loading the test data, running the clustering and reading the insights](assets/demo.gif)
 
@@ -60,6 +61,10 @@ has the embedding model built in, so nothing is downloaded at run time. Pass
 3. `GET /insights` returns one entry per cluster with its size, most common SDK
    version and region, two sample tickets, a summary, and an impact score
    (Enterprise ticket = 10, Pro = 3, Free = 1). Clusters are sorted by impact.
+   It also lists the words and phrases that set the cluster apart from the
+   others (TF-IDF over each cluster's tickets, with phrases only from words
+   that are next to each other). Without a Gemini key, or if Gemini fails,
+   the summary is built from these ("Tickets about webhook timeouts, ...").
 4. Each cluster also gets a trend: how many of its tickets arrived in the last
    24 hours compared with the 24 hours before. That's labelled `new` (no older tickets at all), `rising`
    (at least 3 tickets and double the previous day), `steady`, `falling` or
@@ -86,6 +91,7 @@ skipped and reported, and the rest are sent through `/ingest/batch`.
     "Critical: Events dropping in eu-west blocking downstream pipelines due to webhook timeouts!",
     "Getting webhook timeouts constantly."
   ],
+  "keywords": ["webhook timeouts", "downstream pipelines", "events dropping"],
   "trend": { "recent": 42, "previous": 0, "growth": null, "label": "new" }
 }
 ```
