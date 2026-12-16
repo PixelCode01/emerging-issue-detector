@@ -114,3 +114,7 @@ pytest
 
 The tests swap the sentence-transformers model for a small fake embedder, so
 they run in about a second without downloading PyTorch or the model.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
