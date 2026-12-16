@@ -25,6 +25,17 @@ then **Re-Run Clustering Engine**. API docs are at http://localhost:8000/docs.
 The embedding model (`all-MiniLM-L6-v2`, ~90 MB) is downloaded on the first
 analysis run.
 
+### With Docker
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:8000 as above. The image uses CPU-only PyTorch and
+has the embedding model built in, so nothing is downloaded at run time. Pass
+`GEMINI_API_KEY` in your shell to get summaries. Tickets are kept in the
+`tickets` volume.
+
 ## How it works
 
 1. `POST /ingest` stores a ticket (text, SDK version, region, customer tier,

@@ -58,4 +58,4 @@ If I were pushing this to production, the architecture would evolve incrementall
 
 1. **Migrate to PostgreSQL + `pgvector`:** Instead of fracturing the architecture by sending vectors to a NoSQL DB like Qdrant or Pinecone, I would upgrade SQLite to Postgres. Keeping high-dimensional vectors and relational metadata (SDK versions, user tiers) in the same transactional database allows for incredibly powerful, complex correlation queries.
 2. **Online vs. Offline Clustering:** Re-running HDBSCAN over every ticket on each `/analyze` stops being cheap as volume grows, and cluster ids can shift between runs. I'd run a nightly batch job to establish stable clusters and use nearest-neighbour lookup to assign incoming tickets to them during the day.
-3. **Background jobs & Docker:** Move embedding and clustering into a worker queue (Celery + Redis or similar) so `/analyze` doesn't block a request, and add a Dockerfile.
+3. **Background jobs:** Move embedding and clustering into a worker queue (Celery + Redis or similar) so `/analyze` doesn't block a request.

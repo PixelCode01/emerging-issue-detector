@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # optional, only used for the cluster summaries
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - tickets:/data
+
+volumes:
+  tickets:
