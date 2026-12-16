@@ -94,7 +94,10 @@
         <section class="flex-1 bg-slate-800 rounded-xl p-6 shadow-lg border border-slate-700 h-[380px] flex flex-col">
             <div class="flex items-center justify-between mb-4">
                 <h2 id="tickets-title" class="text-xl font-semibold text-white">Recent Tickets (Test / Live)</h2>
-                <button id="tickets-show-all" class="hidden text-xs text-indigo-300 hover:text-indigo-200 underline">Show all tickets</button>
+                <div class="flex gap-3">
+                    <button id="tickets-csv" class="hidden text-xs text-indigo-300 hover:text-indigo-200 underline">Download CSV</button>
+                    <button id="tickets-show-all" class="hidden text-xs text-indigo-300 hover:text-indigo-200 underline">Show all tickets</button>
+                </div>
             </div>
             <div id="tickets-container" class="flex-1 overflow-y-auto space-y-3 pr-2">
                 <!-- Data injected here -->
@@ -198,9 +201,33 @@
             ticketCluster = id;
             ticketsTitle.textContent = id === null ? 'Recent Tickets (Test / Live)' : `Tickets in cluster #${id}`;
             ticketsShowAll.classList.toggle('hidden', id === null);
+            ticketsCsv.classList.toggle('hidden', id === null);
             fetchTickets();
         }
         ticketsShowAll.addEventListener('click', () => showCluster(null));
+
+        // Every ticket in the open cluster as a CSV file, e.g. to attach to a bug report.
+        const ticketsCsv = document.getElementById('tickets-csv');
+        const CSV_COLUMNS = ['id', 'timestamp', 'region', 'sdk_version', 'user_tier', 'source', 'text'];
+        function csvCell(value) {
+            let text = String(value ?? '');
+            // Spreadsheets run cells starting with these as formulas.
+            if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+            return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+        }
+        ticketsCsv.addEventListener('click', async () => {
+            const id = ticketCluster;
+            const res = await fetch(`/tickets?cluster_id=${encodeURIComponent(id)}&limit=1000`);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.tickets) { alert('Could not load the tickets'); return; }
+            const rows = [CSV_COLUMNS, ...data.tickets.map(t => CSV_COLUMNS.map(k => t[k]))];
+            const csv = rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+            link.download = `cluster-${id}-tickets.csv`;
+            link.click();
+            URL.revokeObjectURL(link.href);
+        });
         const clearBtn = document.getElementById('clear-btn');
 
         // Initial fetch

@@ -25,7 +25,7 @@ make run
 ```
 
 Open http://localhost:8000, click **Run with Test Data** to load 500 synthetic tickets,
-then **Re-Run Clustering Engine**. Click a cluster card to list all of its tickets. API docs are at http://localhost:8000/docs.
+then **Re-Run Clustering Engine**. Click a cluster card to list all of its tickets; **Download CSV** saves them to a file. API docs are at http://localhost:8000/docs.
 
 The embedding model (`all-MiniLM-L6-v2`, ~90 MB) is downloaded on the first
 analysis run.
