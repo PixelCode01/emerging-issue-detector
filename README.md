@@ -50,7 +50,8 @@ has the embedding model built in, so nothing is downloaded at run time. Pass
    `CLUSTER_MERGE_SIMILARITY`) are merged, since one incident is often
    described several ways. Tickets that don't belong anywhere get label `-1`
    and are left out of the insights. On the 500 seed tickets this finds
-   exactly the three planted issues.
+   exactly the three planted issues. Cluster ids carry over between runs: each new cluster keeps the
+   id of the earlier cluster it shares most tickets with.
 3. `GET /insights` returns one entry per cluster with its size, most common SDK
    version and region, two sample tickets, a summary, and an impact score
    (Enterprise ticket = 10, Pro = 3, Free = 1). Clusters are sorted by impact.

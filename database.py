@@ -67,8 +67,9 @@ def get_all_tickets_for_clustering():
     """All tickets with their embeddings decoded (None if not embedded yet)."""
     with get_connection() as conn:
         conn.row_factory = sqlite3.Row
-        rows = conn.execute('SELECT id, text, embedding FROM tickets ORDER BY timestamp').fetchall()
-    return [{"id": r["id"], "text": r["text"], "embedding": _to_vector(r["embedding"])} for r in rows]
+        rows = conn.execute('SELECT id, text, embedding, cluster_id FROM tickets ORDER BY timestamp').fetchall()
+    return [{"id": r["id"], "text": r["text"], "embedding": _to_vector(r["embedding"]), "cluster_id": r["cluster_id"]}
+            for r in rows]
 
 
 def save_embeddings(updates):

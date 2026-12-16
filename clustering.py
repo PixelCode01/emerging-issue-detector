@@ -120,6 +120,45 @@ def cluster_embeddings(embeddings):
     return merge_similar_clusters(embeddings, labels)
 
 
+def stabilize_labels(new_labels, old_labels):
+    """Renumber this run's clusters so they keep the ids of the previous run.
+
+    HDBSCAN numbers clusters from 0 every time, so without this the same
+    issue could be "cluster 2" today and "cluster 0" after the next ticket
+    arrives, which breaks links, bookmarks and any comparison between runs.
+
+    new_labels / old_labels: dicts of ticket_id -> cluster id (NOISE or None
+    for none). Each new cluster takes the old id it shares the most tickets
+    with (each old id used once, biggest overlaps first); clusters with no
+    match get ids above every id used before.
+    """
+    new_members, old_ids = {}, set()
+    for tid, label in new_labels.items():
+        if label != NOISE:
+            new_members.setdefault(label, set()).add(tid)
+    overlaps = []
+    for new_id, members in new_members.items():
+        counts = {}
+        for tid in members:
+            old = old_labels.get(tid)
+            if old is not None and old != NOISE:
+                counts[old] = counts.get(old, 0) + 1
+        overlaps += [(n, new_id, old) for old, n in counts.items()]
+    old_ids = {o for o in old_labels.values() if o is not None and o != NOISE}
+
+    mapping, taken = {}, set()
+    for n, new_id, old in sorted(overlaps, key=lambda x: (-x[0], x[1], x[2])):
+        if new_id not in mapping and old not in taken:
+            mapping[new_id] = old
+            taken.add(old)
+    next_id = max(old_ids, default=-1) + 1
+    for new_id in sorted(new_members):
+        if new_id not in mapping:
+            mapping[new_id] = next_id
+            next_id += 1
+    return {tid: (NOISE if label == NOISE else mapping[label]) for tid, label in new_labels.items()}
+
+
 def process_tickets():
     """Embed any tickets that don't have a vector yet, then re-cluster everything.
 
@@ -147,10 +186,14 @@ def process_tickets():
     content = [t for t in tickets if not is_chatter(t["text"])]
     labels = cluster_embeddings(np.vstack([t["embedding"] for t in content])) if content else []
     label_by_id = {t["id"]: label for t, label in zip(content, labels)}
-    updates = [(label_by_id.get(t["id"], NOISE), t["id"]) for t in tickets]
+    label_by_id = stabilize_labels(
+        {t["id"]: label_by_id.get(t["id"], NOISE) for t in tickets},
+        {t["id"]: t.get("cluster_id") for t in tickets},
+    )
+    updates = [(label_by_id[t["id"]], t["id"]) for t in tickets]
     update_cluster_labels(updates)
 
-    found = len(set(labels) - {NOISE})
+    found = len(set(label_by_id.values()) - {NOISE})
     if len(content) < len(tickets):
         logger.info("Marked %d chit-chat tickets as noise.", len(tickets) - len(content))
     logger.info("Clustered %d tickets into %d clusters.", len(tickets), found)

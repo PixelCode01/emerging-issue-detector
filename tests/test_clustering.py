@@ -107,3 +107,39 @@ def test_merge_leaves_dissimilar_clusters_alone():
     import numpy as np
     emb = [np.eye(3)[0], np.eye(3)[1], np.eye(3)[2]]
     assert clustering.merge_similar_clusters(emb, [0, 1, 2], threshold=0.45) == [0, 1, 2]
+
+
+def test_cluster_ids_stay_the_same_when_new_tickets_arrive(db, fake_embedder):
+    for i in range(4):
+        add(db, f"webhook timeout #{i}", minutes=i)
+        add(db, f"login fails #{i}", minutes=10 + i)
+    clustering.process_tickets()
+    before = labels_by_text(db)
+
+    # a new topic that HDBSCAN may well number 0 this time
+    for i in range(4):
+        add(db, f"billing charged twice #{i}", minutes=20 + i)
+    clustering.process_tickets()
+    after = labels_by_text(db)
+
+    assert after["webhook timeout #0"] == before["webhook timeout #0"]
+    assert after["login fails #0"] == before["login fails #0"]
+    new_id = after["billing charged twice #0"]
+    assert new_id not in {before["webhook timeout #0"], before["login fails #0"]}
+
+
+def test_stabilize_labels_reuses_ids_by_overlap():
+    old = {"a": 5, "b": 5, "c": 7, "d": 7, "e": None}
+    new = {"a": 0, "b": 0, "c": 1, "d": 1, "e": 1, "f": 2, "g": clustering.NOISE}
+    out = clustering.stabilize_labels(new, old)
+    assert out["a"] == out["b"] == 5
+    assert out["c"] == out["d"] == out["e"] == 7
+    assert out["f"] == 8                 # new cluster: above every old id
+    assert out["g"] == clustering.NOISE
+
+
+def test_stabilize_labels_gives_a_split_cluster_one_old_id():
+    old = {"a": 3, "b": 3, "c": 3, "d": 3}
+    new = {"a": 0, "b": 0, "c": 1, "d": 1}
+    out = clustering.stabilize_labels(new, old)
+    assert sorted({out["a"], out["c"]}) == [3, 4]   # the bigger or first half keeps 3
