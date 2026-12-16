@@ -123,3 +123,18 @@ def test_timestamps_with_offsets_sort_by_real_time(client):
     tickets = client.get("/tickets").json()["tickets"]
     assert [t["text"] for t in tickets] == ["later, sent in UTC", "earlier, sent from India"]
     assert tickets[1]["timestamp"] == "2026-03-01T04:30:00+00:00"
+
+
+def test_tickets_can_be_filtered_by_cluster(client):
+    for text in ["webhook timeouts in eu-west"] * 6 + ["login page shows a blank screen"] * 6:
+        ingest(client, text)
+    client.post("/analyze")
+    clusters = client.get("/insights").json()["clusters"]
+    assert len(clusters) == 2
+
+    first = clusters[0]["cluster_id"]
+    tickets = client.get(f"/tickets?cluster_id={first}").json()["tickets"]
+    assert len(tickets) == 6 and {t["cluster_id"] for t in tickets} == {first}
+    assert len(client.get("/tickets?limit=3").json()["tickets"]) == 3
+    assert len(client.get("/tickets").json()["tickets"]) == 12
+    assert client.get("/tickets?limit=0").status_code == 422

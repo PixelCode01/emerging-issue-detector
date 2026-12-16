@@ -358,10 +358,13 @@ def seed_database():
         return JSONResponse(status_code=500, content={"error": "Seed failed"})
 
 @app.get("/tickets", response_model=TicketsResponse)
-def get_tickets_endpoint():
-    """Fetches recent tickets for viewing."""
+def get_tickets_endpoint(
+    cluster_id: Optional[int] = Query(None, description="Only tickets in this cluster (-1 for noise)"),
+    limit: int = Query(100, ge=1, le=1000),
+):
+    """Fetches recent tickets for viewing, optionally for one cluster."""
     try:
-        tickets = get_all_tickets(limit=100)
+        tickets = get_all_tickets(limit=limit, cluster_id=cluster_id)
         return TicketsResponse(tickets=tickets)
     except Exception as e:
         logger.error(f"Failed to fetch tickets: {e}")

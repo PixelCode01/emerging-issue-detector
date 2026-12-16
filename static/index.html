@@ -92,7 +92,10 @@
         </section>
 
         <section class="flex-1 bg-slate-800 rounded-xl p-6 shadow-lg border border-slate-700 h-[380px] flex flex-col">
-            <h2 class="text-xl font-semibold mb-4 text-white">Recent Tickets (Test / Live)</h2>
+            <div class="flex items-center justify-between mb-4">
+                <h2 id="tickets-title" class="text-xl font-semibold text-white">Recent Tickets (Test / Live)</h2>
+                <button id="tickets-show-all" class="hidden text-xs text-indigo-300 hover:text-indigo-200 underline">Show all tickets</button>
+            </div>
             <div id="tickets-container" class="flex-1 overflow-y-auto space-y-3 pr-2">
                 <!-- Data injected here -->
                 <p class="text-sm text-slate-400 italic text-center mt-10">No tickets found.</p>
@@ -166,6 +169,17 @@
         const seedSpinner = document.getElementById('seed-spinner');
         const ticketCounter = document.getElementById('ticket-counter');
         const ticketsContainer = document.getElementById('tickets-container');
+        const ticketsTitle = document.getElementById('tickets-title');
+        const ticketsShowAll = document.getElementById('tickets-show-all');
+        let ticketCluster = null; // set by clicking a cluster card
+
+        function showCluster(id) {
+            ticketCluster = id;
+            ticketsTitle.textContent = id === null ? 'Recent Tickets (Test / Live)' : `Tickets in cluster #${id}`;
+            ticketsShowAll.classList.toggle('hidden', id === null);
+            fetchTickets();
+        }
+        ticketsShowAll.addEventListener('click', () => showCluster(null));
         const clearBtn = document.getElementById('clear-btn');
 
         // Initial fetch
@@ -298,7 +312,11 @@
                     const sampleText = c.samples && c.samples.length > 0 ? c.samples[0] : "No sample available";
                     
                     const card = document.createElement('div');
-                    card.className = "bg-slate-800 rounded-xl p-5 shadow-lg border border-slate-700 flex flex-col h-full";
+                    card.className = "bg-slate-800 rounded-xl p-5 shadow-lg border border-slate-700 flex flex-col h-full cursor-pointer hover:border-indigo-500 transition-colors";
+                    card.title = 'Show every ticket in this cluster';
+                    card.tabIndex = 0;
+                    card.addEventListener('click', () => showCluster(c.cluster_id));
+                    card.addEventListener('keydown', e => { if (e.key === 'Enter') showCluster(c.cluster_id); });
                     
                     card.innerHTML = `
                         <div class="flex justify-between items-start mb-3">
@@ -431,7 +449,8 @@
 
         async function fetchTickets() {
             try {
-                const res = await fetch('/tickets');
+                const query = ticketCluster === null ? '' : '?limit=500&cluster_id=' + encodeURIComponent(ticketCluster);
+                const res = await fetch('/tickets' + query);
                 const data = await res.json();
                 
                 ticketsContainer.innerHTML = '';

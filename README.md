@@ -22,7 +22,7 @@ make run
 ```
 
 Open http://localhost:8000, click **Run with Test Data** to load 500 synthetic tickets,
-then **Re-Run Clustering Engine**. API docs are at http://localhost:8000/docs.
+then **Re-Run Clustering Engine**. Click a cluster card to list all of its tickets. API docs are at http://localhost:8000/docs.
 
 The embedding model (`all-MiniLM-L6-v2`, ~90 MB) is downloaded on the first
 analysis run.
@@ -85,7 +85,7 @@ skipped and reported, and the rest are sent through `/ingest/batch`.
 }
 ```
 
-Other endpoints: `GET /tickets` (latest 100), `GET /health` (counts and noise
+Other endpoints: `GET /tickets` (latest 100; `?cluster_id=` for one cluster, `?limit=` up to 1000), `GET /health` (counts and noise
 ratio), `POST /seed`, `POST /clear`.
 
 If `GEMINI_API_KEY` isn't set, or every Gemini model fails, the summary falls

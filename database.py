@@ -81,13 +81,15 @@ def save_embeddings(updates):
         )
 
 
-def get_all_tickets(limit=100):
-    """Fetch recent tickets."""
+def get_all_tickets(limit=100, cluster_id=None):
+    """Fetch recent tickets, optionally only those in one cluster."""
+    where, params = ('WHERE cluster_id = ?', (cluster_id,)) if cluster_id is not None else ('', ())
     try:
         with get_connection() as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
-            cursor.execute('SELECT id, text, timestamp, sdk_version, region, user_tier, source, cluster_id FROM tickets ORDER BY timestamp DESC LIMIT ?', (limit,))
+            cursor.execute('SELECT id, text, timestamp, sdk_version, region, user_tier, source, cluster_id FROM tickets '
+                           f'{where} ORDER BY timestamp DESC LIMIT ?', (*params, limit))
             rows = cursor.fetchall()
             return [dict(row) for row in rows]
     except Exception as e:
