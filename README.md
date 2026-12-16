@@ -27,6 +27,11 @@ then **Re-Run Clustering Engine**. Click a cluster card to list all of its ticke
 The embedding model (`all-MiniLM-L6-v2`, ~90 MB) is downloaded on the first
 analysis run.
 
+**Clear Data** and **Run with Test Data** (`POST /clear`, `POST /seed`) replace
+everything in the database, so they only answer requests from this machine or
+a private network. If you put the server on the internet, set `ADMIN_TOKEN`;
+the dashboard asks for it once, and API clients send it as `X-Admin-Token`.
+
 ### With Docker
 
 ```bash

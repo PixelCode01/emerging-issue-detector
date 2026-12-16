@@ -170,3 +170,20 @@ def test_cluster_summaries_are_fetched_concurrently(client, monkeypatch):
     assert peak > 1
     # each summary still belongs to its own cluster
     assert all(c["summary"] == "summary of " + c["samples"][0] for c in clusters)
+
+
+def test_clear_and_seed_need_admin(client, monkeypatch):
+    import main
+    from fastapi.testclient import TestClient
+    # from the internet, with no ADMIN_TOKEN configured: refused
+    outside = TestClient(main.app, client=("8.8.8.8", 50000))
+    assert outside.post("/clear").status_code == 403
+    assert outside.post("/seed").status_code == 403
+    # a private address (Docker bridge, LAN) is fine without a token
+    docker = TestClient(main.app, client=("172.17.0.1", 50000))
+    assert docker.post("/clear").status_code == 200
+
+    monkeypatch.setenv("ADMIN_TOKEN", "s3cret")
+    assert docker.post("/clear").status_code == 401
+    assert outside.post("/clear", headers={"X-Admin-Token": "wrong"}).status_code == 401
+    assert outside.post("/clear", headers={"X-Admin-Token": "s3cret"}).status_code == 200

@@ -187,6 +187,27 @@
         fetchHealth();
         fetchTickets();
 
+        // /clear and /seed need the server's ADMIN_TOKEN when it has one.
+        async function adminPost(path) {
+            const send = () => fetch(path, {
+                method: 'POST',
+                headers: { 'X-Admin-Token': localStorage.getItem('adminToken') || '' },
+            });
+            let res = await send();
+            if (res.status === 401) {
+                const token = prompt('Admin token (the server\'s ADMIN_TOKEN):');
+                if (!token) return res;
+                localStorage.setItem('adminToken', token);
+                res = await send();
+            }
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                alert(body.detail || body.error || 'Request failed');
+                if (res.status === 401) localStorage.removeItem('adminToken');
+            }
+            return res;
+        }
+
         clearBtn.addEventListener('click', async () => {
             if (!confirm('Are you sure you want to delete all tickets?')) return;
             
@@ -194,7 +215,7 @@
             clearBtn.textContent = 'Clearing...';
             
             try {
-                const res = await fetch('/clear', { method: 'POST' });
+                const res = await adminPost('/clear');
                 if (res.ok) {
                     await fetchHealth();
                     await fetchTickets();
@@ -215,7 +236,7 @@
             seedBtn.childNodes[2].nodeValue = " Generating...";
             
             try {
-                const res = await fetch('/seed', { method: 'POST' });
+                const res = await adminPost('/seed');
                 if (res.ok) {
                     await fetchHealth();
                     await fetchTickets();

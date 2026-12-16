@@ -1,3 +1,6 @@
+import hmac
+import ipaddress
+import os
 import time
 import logging
 import uuid
@@ -5,7 +8,7 @@ import sqlite3
 from typing import List, Literal, Optional
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -346,9 +349,33 @@ def get_insights(
         logger.error(f"Failed to fetch insights: {e}")
         return JSONResponse(status_code=500, content={"error": "Insights failed"})
 
+def require_admin(request: Request, token: Optional[str]):
+    """/clear and /seed wipe or replace the data, so they aren't open to everyone.
+
+    With ADMIN_TOKEN set, the request needs a matching X-Admin-Token header.
+    Without it, only requests from this machine or a private network (the
+    Docker bridge, a LAN) are allowed, so a server exposed to the internet
+    can't be wiped by a stranger.
+    """
+    expected = os.environ.get("ADMIN_TOKEN")
+    if expected:
+        if not token or not hmac.compare_digest(token, expected):
+            raise HTTPException(status_code=401, detail="Admin token required")
+        return
+    host = request.client.host if request.client else ""
+    try:
+        addr = ipaddress.ip_address(host)
+        local = addr.is_loopback or addr.is_private
+    except ValueError:
+        local = host in ("localhost", "testclient")
+    if not local:
+        raise HTTPException(status_code=403, detail="Set ADMIN_TOKEN to use this from another network")
+
+
 @app.post("/clear")
-def clear_database_endpoint():
+def clear_database_endpoint(request: Request, x_admin_token: Optional[str] = Header(None)):
     """Clears all tickets from the database."""
+    require_admin(request, x_admin_token)
     try:
         clear_all_tickets()
         return JSONResponse(status_code=200, content={"status": "success", "message": "All tickets cleared"})
@@ -357,8 +384,9 @@ def clear_database_endpoint():
         return JSONResponse(status_code=500, content={"error": "Clear failed"})
 
 @app.post("/seed")
-def seed_database():
+def seed_database(request: Request, x_admin_token: Optional[str] = Header(None)):
     """Generates synthetic test data."""
+    require_admin(request, x_admin_token)
     try:
         generate_test_data_script()
         return JSONResponse(status_code=200, content={"status": "success", "message": "Test data generated"})

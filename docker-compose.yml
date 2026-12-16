@@ -6,6 +6,8 @@ services:
     environment:
       # optional, only used for the cluster summaries
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # needed for Clear Data / Run with Test Data when the server is reachable from the internet
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
     volumes:
       - tickets:/data
 
