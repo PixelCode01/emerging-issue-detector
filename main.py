@@ -14,8 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from trends import cluster_trend
-from database import get_connection, init_db, insert_ticket, insert_tickets, get_all_tickets, clear_all_tickets
-from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score
+from database import to_vector, get_connection, init_db, insert_ticket, insert_tickets, get_all_tickets, clear_all_tickets
+from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score, representative_texts
 from llm import generate_pm_insight
 from keywords import cluster_keywords, describe
 from concurrent.futures import ThreadPoolExecutor
@@ -304,12 +304,14 @@ def get_insights(
                 c_id = row['cluster_id']
                 if c_id not in clusters_map:
                     clusters_map[c_id] = []
-                clusters_map[c_id].append(dict(row))
+                ticket = dict(row)
+                ticket['embedding'] = to_vector(ticket['embedding'])
+                clusters_map[c_id].append(ticket)
                 
         # Each new summary is a Gemini call of a second or more, so ask for a
         # few clusters at once instead of one after another.
         sample_sets = {
-            c_id: tuple(dict.fromkeys(t['text'] for t in tickets))[:2]  # two different examples
+            c_id: tuple(representative_texts(tickets))
             for c_id, tickets in clusters_map.items()
         }
         keywords = cluster_keywords({c_id: [t['text'] for t in tickets] for c_id, tickets in clusters_map.items()})

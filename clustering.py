@@ -200,6 +200,24 @@ def process_tickets():
     return updates
 
 
+def representative_texts(tickets, n=2):
+    """The n different ticket texts closest to the cluster's centre.
+
+    The cards used to show the cluster's first tickets, which could be the
+    odd ones out. Tickets without an embedding are only used if there aren't
+    n embedded ones.
+    """
+    embedded = [t for t in tickets if t.get("embedding") is not None]
+    ordered = []
+    if embedded:
+        vectors = np.vstack([t["embedding"] for t in embedded]).astype(np.float32)
+        vectors /= np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-12
+        centre = vectors.mean(axis=0)
+        ordered = [embedded[i] for i in np.argsort(-(vectors @ centre), kind="stable")]
+    ordered += [t for t in tickets if t.get("embedding") is None]
+    return list(dict.fromkeys(t["text"] for t in ordered))[:n]
+
+
 TIER_WEIGHTS = {"enterprise": 10, "pro": 3, "free": 1}
 
 

@@ -143,3 +143,17 @@ def test_stabilize_labels_gives_a_split_cluster_one_old_id():
     new = {"a": 0, "b": 0, "c": 1, "d": 1}
     out = clustering.stabilize_labels(new, old)
     assert sorted({out["a"], out["c"]}) == [3, 4]   # the bigger or first half keeps 3
+
+
+def test_representative_texts_prefers_the_centre():
+    from clustering import representative_texts
+    import numpy as np
+    tickets = [
+        {"text": "odd one out", "embedding": np.array([0.0, 1.0], dtype=np.float32)},
+        {"text": "typical a", "embedding": np.array([1.0, 0.1], dtype=np.float32)},
+        {"text": "typical a", "embedding": np.array([1.0, 0.1], dtype=np.float32)},
+        {"text": "typical b", "embedding": np.array([1.0, 0.0], dtype=np.float32)},
+        {"text": "not embedded yet", "embedding": None},
+    ]
+    assert representative_texts(tickets) == ["typical a", "typical b"]
+    assert representative_texts(tickets[4:]) == ["not embedded yet"]

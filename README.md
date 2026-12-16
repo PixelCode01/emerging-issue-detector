@@ -61,8 +61,8 @@ has the embedding model built in, so nothing is downloaded at run time. Pass
    exactly the three planted issues. Cluster ids carry over between runs: each new cluster keeps the
    id of the earlier cluster it shares most tickets with.
 3. `GET /insights` returns one entry per cluster with its size, most common SDK
-   version and region, two sample tickets, a summary, and an impact score
-   (Enterprise ticket = 10, Pro = 3, Free = 1). Clusters are sorted by impact.
+   version and region, the two tickets closest to the cluster's centre, a
+   summary, and an impact score (Enterprise ticket = 10, Pro = 3, Free = 1). Clusters are sorted by impact.
    It also lists the words and phrases that set the cluster apart from the
    others (TF-IDF over each cluster's tickets, with phrases only from words
    that are next to each other). Without a Gemini key, or if Gemini fails,
@@ -102,8 +102,8 @@ Other endpoints: `GET /tickets` (latest 100; `?cluster_id=` for one cluster, `?l
 ratio), `POST /seed`, `POST /clear`.
 
 If `GEMINI_API_KEY` isn't set, or every Gemini model fails, the summary falls
-back to the first sample ticket. Successful summaries are cached in memory so
-re-opening the dashboard doesn't use up the free-tier rate limit.
+back to a line built from the cluster's keywords. Successful summaries are
+cached in memory so re-opening the dashboard doesn't use up the free-tier rate limit.
 
 ## Project layout
 

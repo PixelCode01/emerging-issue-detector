@@ -14,7 +14,7 @@ def get_connection():
     return sqlite3.connect(DB_PATH)
 
 
-def _to_vector(blob):
+def to_vector(blob):
     # embeddings are always stored as float32 (see clustering.embed)
     return np.frombuffer(blob, dtype=np.float32) if blob is not None else None
 
@@ -68,7 +68,7 @@ def get_all_tickets_for_clustering():
     with get_connection() as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute('SELECT id, text, embedding, cluster_id FROM tickets ORDER BY timestamp').fetchall()
-    return [{"id": r["id"], "text": r["text"], "embedding": _to_vector(r["embedding"]), "cluster_id": r["cluster_id"]}
+    return [{"id": r["id"], "text": r["text"], "embedding": to_vector(r["embedding"]), "cluster_id": r["cluster_id"]}
             for r in rows]
 
 
