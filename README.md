@@ -8,6 +8,8 @@ growing, instead of reading tickets one by one. Tickets are embedded with
 customers they affect, and each cluster gets a one-line summary from Gemini, or from its keywords
 when there's no API key.
 
+**Live demo:** https://pixelcode01.github.io/emerging-issue-detector/ (read-only: 500 test tickets clustered with the real model when the site was built)
+
 ![Loading the test data, running the clustering and reading the insights](assets/demo.gif)
 
 ![Dashboard with three clusters](assets/dashboard.png)

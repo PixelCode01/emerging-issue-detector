@@ -1,0 +1,47 @@
+name: Demo site
+
+# Builds the read-only demo (demo/build.py: test tickets clustered with the
+# real model) and publishes it to GitHub Pages.
+on:
+  push:
+    branches: [main]
+    paths: ['static/**', 'demo/**', '*.py', 'requirements.txt', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt httpx
+      - run: python demo/build.py _site
+      - id: pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+      - if: steps.pages.outcome == 'success'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - if: steps.pages.outcome == 'success'
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - if: steps.pages.outcome != 'success'
+        run: echo "::warning::GitHub Pages is off for this repository. Turn it on under Settings > Pages > Source > GitHub Actions, then re-run this workflow."
