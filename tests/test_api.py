@@ -188,3 +188,33 @@ def test_clear_and_seed_need_admin(client, monkeypatch):
     assert docker.post("/clear").status_code == 401
     assert outside.post("/clear", headers={"X-Admin-Token": "wrong"}).status_code == 401
     assert outside.post("/clear", headers={"X-Admin-Token": "s3cret"}).status_code == 200
+
+
+def test_rename_resolve_and_reopen(client):
+    for i in range(4):
+        ingest(client, f"login broken {i}", tier="Enterprise")
+        ingest(client, f"webhook retries {i}")
+    client.post("/analyze")
+    login = client.get("/insights").json()["clusters"][0]
+    cid = login["cluster_id"]
+    assert login["status"] == "open" and login["name"] is None
+
+    assert client.patch(f"/clusters/{cid}", json={"name": "  Login outage "}).json()["name"] == "Login outage"
+    assert client.patch(f"/clusters/{cid}", json={"resolved": True}).status_code == 200
+    clusters = client.get("/insights").json()["clusters"]
+    # resolved goes last even though it has the higher impact, and keeps its name
+    assert clusters[-1]["cluster_id"] == cid
+    assert clusters[-1]["status"] == "resolved" and clusters[-1]["name"] == "Login outage"
+
+    ingest(client, "login broken again", tier="Enterprise")
+    client.post("/analyze")
+    login = next(c for c in client.get("/insights").json()["clusters"] if c["cluster_id"] == cid)
+    assert login["status"] == "reopened" and login["new_since_resolved"] == 1
+    assert login["name"] == "Login outage"
+
+    client.patch(f"/clusters/{cid}", json={"resolved": False, "name": None})
+    login = next(c for c in client.get("/insights").json()["clusters"] if c["cluster_id"] == cid)
+    assert login["status"] == "open" and login["name"] is None
+
+    assert client.patch("/clusters/999", json={"resolved": True}).status_code == 404
+    assert client.patch(f"/clusters/{cid}", json={"name": "x" * 121}).status_code == 422

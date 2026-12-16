@@ -36,6 +36,15 @@ def init_db():
                     cluster_id INTEGER
                 )
             ''')
+            # Names and resolved times that people set on clusters. Cluster ids
+            # stay the same across re-clustering (see clustering.stabilize_labels).
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS cluster_state (
+                    cluster_id INTEGER PRIMARY KEY,
+                    name TEXT,
+                    resolved_at TEXT
+                )
+            ''')
             conn.commit()
         logger.info("Database initialized successfully.")
     except Exception as e:
@@ -105,3 +114,23 @@ def update_cluster_labels(cluster_updates):
 def clear_all_tickets():
     with get_connection() as conn:
         conn.execute('DELETE FROM tickets')
+        conn.execute('DELETE FROM cluster_state')
+
+
+def get_cluster_states():
+    """cluster_id -> {"name", "resolved_at"}"""
+    with get_connection() as conn:
+        rows = conn.execute('SELECT cluster_id, name, resolved_at FROM cluster_state').fetchall()
+    return {r[0]: {"name": r[1], "resolved_at": r[2]} for r in rows}
+
+
+def set_cluster_state(cluster_id, **fields):
+    """Update name and/or resolved_at for one cluster; None clears a field."""
+    current = get_cluster_states().get(cluster_id, {"name": None, "resolved_at": None})
+    current.update({k: v for k, v in fields.items() if k in ("name", "resolved_at")})
+    with get_connection() as conn:
+        conn.execute(
+            'INSERT INTO cluster_state (cluster_id, name, resolved_at) VALUES (?, ?, ?) '
+            'ON CONFLICT(cluster_id) DO UPDATE SET name = excluded.name, resolved_at = excluded.resolved_at',
+            (cluster_id, current["name"], current["resolved_at"]))
+    return current

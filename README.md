@@ -94,9 +94,20 @@ skipped and reported, and the rest are sent through `/ingest/batch`.
     "Getting webhook timeouts constantly."
   ],
   "keywords": ["webhook timeouts", "downstream pipelines", "events dropping"],
-  "trend": { "recent": 42, "previous": 0, "growth": null, "label": "new" }
+  "trend": { "recent": 42, "previous": 0, "growth": null, "label": "new" },
+  "name": "EU webhook timeouts",
+  "status": "reopened",
+  "resolved_at": "2026-12-14T09:30:00+00:00",
+  "new_since_resolved": 6
 }
 ```
+
+Clusters can be named and marked resolved from the dashboard, or with
+`PATCH /clusters/{id}` (`{"name": "..."}`, `{"resolved": true}`). Names stay
+with the cluster when it's re-clustered, since cluster ids are kept stable.
+Resolved clusters move to the end of the list. If tickets dated after the
+resolution join the cluster, it shows as reopened with the number of new
+tickets, which is how a regression of a fixed issue shows up.
 
 Other endpoints: `GET /tickets` (latest 100; `?cluster_id=` for one cluster, `?limit=` up to 1000), `GET /health` (counts and noise
 ratio), `POST /seed`, `POST /clear`.

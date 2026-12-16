@@ -8,13 +8,13 @@
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
   function readOnly() {
-    note('This demo is read-only. Run the app locally (see the README) to add tickets or re-seed.');
+    note('This demo is read-only. Run the app locally (see the README) to add tickets, name clusters or re-seed.');
     return json({ error: 'read-only demo', detail: 'This demo is read-only.' }, 403);
   }
 
   window.fetch = async function (input, init = {}) {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
-    const path = url.pathname.replace(/^.*\/(?=(health|insights|tickets|analyze|ingest|seed|clear)\b)/, '/');
+    const path = url.pathname.replace(/^.*\/(?=(health|insights|tickets|analyze|ingest|seed|clear|clusters)\b)/, '/');
     const method = (init.method || 'GET').toUpperCase();
     if (path === 'data.json' || url.pathname.endsWith('/data.json')) return realFetch(input, init);
     const d = await data;
@@ -28,7 +28,7 @@
       const clusters = d.insights.impact.clusters;
       return json({ processed_count: d.health.total_tickets, clusters_found: clusters.length });
     }
-    if (/^\/(ingest|seed|clear)/.test(path)) return readOnly();
+    if (/^\/(ingest|seed|clear|clusters)/.test(path)) return readOnly();
     return realFetch(input, init);
   };
   // Clear Data asks the user to confirm before it would be refused anyway.

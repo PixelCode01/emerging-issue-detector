@@ -315,6 +315,21 @@
             }
         });
 
+        async function updateCluster(id, changes) {
+            try {
+                const res = await fetch('/clusters/' + encodeURIComponent(id), {
+                    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
+                });
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({}));
+                    alert(typeof body.detail === 'string' ? body.detail : 'Could not update the cluster.');
+                }
+            } catch (err) {
+                alert('Could not reach the server.');
+            }
+            await fetchInsights();
+        }
+
         async function fetchInsights() {
             try {
                 const res = await fetch('/insights?sort=' + encodeURIComponent(sortSelect.value));
@@ -333,7 +348,8 @@
                     const sampleText = c.samples && c.samples.length > 0 ? c.samples[0] : "No sample available";
                     
                     const card = document.createElement('div');
-                    card.className = "bg-slate-800 rounded-xl p-5 shadow-lg border border-slate-700 flex flex-col h-full cursor-pointer hover:border-indigo-500 transition-colors";
+                    card.className = "bg-slate-800 rounded-xl p-5 shadow-lg border border-slate-700 flex flex-col h-full cursor-pointer hover:border-indigo-500 transition-colors"
+                        + (c.status === 'resolved' ? ' opacity-60' : '');
                     card.title = 'Show every ticket in this cluster';
                     card.tabIndex = 0;
                     card.addEventListener('click', () => showCluster(c.cluster_id));
@@ -344,16 +360,18 @@
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-700 text-slate-300">
                                 Cluster #${esc(c.cluster_id)}
                             </span>
-                            ${trendBadge(c.trend)}
+                            ${c.status === 'resolved' ? '<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-900/50 text-emerald-300">Resolved</span>'
+                              : c.status === 'reopened' ? `<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-900/60 text-amber-300" title="Marked resolved, but new tickets arrived after that">${esc(c.new_since_resolved)} new since resolved</span>`
+                              : trendBadge(c.trend)}
                             <div class="flex items-center space-x-2">
                                 <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Impact</span>
                                 <span class="text-lg font-bold text-rose-400">${esc(c.impact_score)}</span>
                             </div>
                         </div>
                         
-                        <h3 class="text-lg font-semibold text-white mb-3 line-clamp-3 leading-snug">
-                            &ldquo;${esc(c.summary)}&rdquo;
-                        </h3>
+                        ${c.name ? `<h3 class="text-lg font-semibold text-white mb-1 leading-snug">${esc(c.name)}</h3>
+                        <p class="text-sm text-slate-300 mb-3 line-clamp-2">&ldquo;${esc(c.summary)}&rdquo;</p>`
+                        : `<h3 class="text-lg font-semibold text-white mb-3 line-clamp-3 leading-snug">&ldquo;${esc(c.summary)}&rdquo;</h3>`}
                         <div class="flex flex-wrap gap-1.5 mb-4">
                             ${(c.keywords || []).map(k => `<span class="text-xs px-2 py-0.5 rounded bg-indigo-900/40 text-indigo-200 border border-indigo-800/50">${esc(k)}</span>`).join('')}
                         </div>
@@ -375,7 +393,20 @@
                                 ${esc(sampleText)}
                             </div>
                         </div>
+                        <div class="flex gap-2 mt-3">
+                            <button data-action="rename" class="text-xs px-2 py-1 rounded border border-slate-600 text-slate-300 hover:bg-slate-700">${c.name ? 'Rename' : 'Name it'}</button>
+                            <button data-action="resolve" class="text-xs px-2 py-1 rounded border border-slate-600 text-slate-300 hover:bg-slate-700">${c.status === 'open' ? 'Mark resolved' : 'Reopen'}</button>
+                        </div>
                     `;
+                    card.querySelector('[data-action="rename"]').addEventListener('click', e => {
+                        e.stopPropagation();
+                        const name = prompt('Name for this cluster (empty to clear):', c.name || '');
+                        if (name !== null) updateCluster(c.cluster_id, { name });
+                    });
+                    card.querySelector('[data-action="resolve"]').addEventListener('click', e => {
+                        e.stopPropagation();
+                        updateCluster(c.cluster_id, { resolved: c.status === 'open' });
+                    });
                     insightsContainer.appendChild(card);
                 });
             } catch (err) {

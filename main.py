@@ -13,8 +13,8 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from trends import cluster_trend
-from database import to_vector, get_connection, init_db, insert_ticket, insert_tickets, get_all_tickets, clear_all_tickets
+from trends import cluster_trend, parse_timestamp
+from database import to_vector, get_cluster_states, get_connection, init_db, set_cluster_state, insert_ticket, insert_tickets, get_all_tickets, clear_all_tickets
 from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score, representative_texts
 from llm import generate_pm_insight
 from keywords import cluster_keywords, describe
@@ -119,6 +119,15 @@ class ClusterInsight(BaseModel):
     samples: List[str]
     keywords: List[str] = []
     trend: ClusterTrend
+    name: Optional[str] = None
+    status: Literal["open", "resolved", "reopened"] = "open"
+    resolved_at: Optional[str] = None
+    new_since_resolved: int = 0
+
+class ClusterUpdate(BaseModel):
+    """Fields left out are unchanged; name null or "" clears the name."""
+    name: Optional[str] = Field(None, max_length=120)
+    resolved: Optional[bool] = None
 
 class InsightsResponse(BaseModel):
     clusters: List[ClusterInsight]
@@ -308,6 +317,7 @@ def get_insights(
                 ticket['embedding'] = to_vector(ticket['embedding'])
                 clusters_map[c_id].append(ticket)
                 
+        states = get_cluster_states()
         # Each new summary is a Gemini call of a second or more, so ask for a
         # few clusters at once instead of one after another.
         sample_sets = {
@@ -343,6 +353,7 @@ def get_insights(
                 samples=list(samples),
                 keywords=keywords.get(c_id, []),
                 trend=ClusterTrend(**cluster_trend([t['timestamp'] for t in tickets], window_hours=window_hours)),
+                **resolution(states.get(c_id), tickets),
             ))
             
         if sort == "growth":
@@ -351,11 +362,40 @@ def get_insights(
             insights.sort(key=lambda x: (order[x.trend.label], -x.trend.recent, -x.impact_score))
         else:
             insights.sort(key=lambda x: x.impact_score, reverse=True)
+        # Resolved issues drop to the end until new tickets come in.
+        insights.sort(key=lambda x: x.status == "resolved")
         return InsightsResponse(clusters=insights)
         
     except Exception as e:
         logger.error(f"Failed to fetch insights: {e}")
         return JSONResponse(status_code=500, content={"error": "Insights failed"})
+
+def resolution(state, tickets):
+    """Name and resolved status for a cluster card. A resolved cluster that
+    gets tickets dated after it was resolved is reopened."""
+    state = state or {}
+    fields = {"name": state.get("name"), "resolved_at": state.get("resolved_at")}
+    resolved_at = parse_timestamp(fields["resolved_at"]) if fields["resolved_at"] else None
+    if resolved_at is None:
+        return fields
+    newer = sum(1 for t in tickets if (parse_timestamp(t["timestamp"]) or resolved_at) > resolved_at)
+    return {**fields, "status": "reopened" if newer else "resolved", "new_since_resolved": newer}
+
+
+@app.patch("/clusters/{cluster_id}")
+def update_cluster(cluster_id: int, update: ClusterUpdate):
+    """Name a cluster, or mark it resolved (resolved: true) or open again (false)."""
+    with get_connection() as conn:
+        exists = conn.execute("SELECT 1 FROM tickets WHERE cluster_id = ? LIMIT 1", (cluster_id,)).fetchone()
+    if cluster_id == -1 or not exists:
+        raise HTTPException(status_code=404, detail="No such cluster")
+    fields = {}
+    if "name" in update.model_fields_set:
+        fields["name"] = (update.name or "").strip() or None
+    if update.resolved is not None:
+        fields["resolved_at"] = datetime.now(timezone.utc).isoformat() if update.resolved else None
+    return {"cluster_id": cluster_id, **set_cluster_state(cluster_id, **fields)}
+
 
 def require_admin(request: Request, token: Optional[str]):
     """/clear and /seed wipe or replace the data, so they aren't open to everyone.
