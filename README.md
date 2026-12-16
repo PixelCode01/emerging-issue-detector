@@ -38,7 +38,7 @@ analysis run.
    version and region, two sample tickets, a summary, and an impact score
    (Enterprise ticket = 10, Pro = 3, Free = 1). Clusters are sorted by impact.
 4. Each cluster also gets a trend: how many of its tickets arrived in the last
-   24 hours compared with the 24 hours before. That's labelled `new`, `rising`
+   24 hours compared with the 24 hours before. That's labelled `new` (no older tickets at all), `rising`
    (at least 3 tickets and double the previous day), `steady`, `falling` or
    `quiet`. `GET /insights?sort=growth` puts rising and new issues first, and
    `window_hours` changes the window. This is what separates an issue that's

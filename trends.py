@@ -25,7 +25,7 @@ def parse_timestamp(value):
 def cluster_trend(timestamps, now=None, window_hours=24):
     now = now or datetime.now(timezone.utc)
     window = timedelta(hours=window_hours)
-    recent = previous = 0
+    recent = previous = older = 0
     for value in timestamps:
         ts = parse_timestamp(value)
         if ts is None:
@@ -34,11 +34,17 @@ def cluster_trend(timestamps, now=None, window_hours=24):
             recent += 1
         elif now - 2 * window < ts <= now - window:
             previous += 1
+        elif ts <= now - 2 * window:
+            older += 1
 
     if recent == 0 and previous == 0:
         label = "quiet"
-    elif previous == 0:
+    elif previous == 0 and older == 0:
+        # Nothing before the last window at all. A long-running cluster
+        # with a quiet day in between is not new.
         label = "new"
+    elif previous == 0:
+        label = "rising" if recent >= MIN_RECENT_FOR_RISING else "steady"
     elif recent >= MIN_RECENT_FOR_RISING and recent >= RISING_FACTOR * previous:
         label = "rising"
     elif recent * RISING_FACTOR <= previous:

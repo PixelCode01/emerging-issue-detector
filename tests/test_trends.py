@@ -29,3 +29,10 @@ def test_window_size_and_naive_timestamps():
     naive = (NOW - timedelta(hours=50)).replace(tzinfo=None).isoformat()
     assert cluster_trend([naive], NOW, window_hours=72)["recent"] == 1
     assert cluster_trend(["not a date", ago(1)], NOW)["recent"] == 1
+
+
+def test_old_cluster_with_a_quiet_day_is_not_new():
+    stamps = [ago(24 * 10)] * 20 + [ago(2)] * 2
+    assert cluster_trend(stamps, NOW)["label"] == "steady"
+    stamps = [ago(24 * 10)] * 20 + [ago(2)] * 5
+    assert cluster_trend(stamps, NOW)["label"] == "rising"
