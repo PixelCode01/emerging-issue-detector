@@ -1,0 +1,95 @@
+issue,text
+webhooks,Webhook deliveries to our endpoint have been timing out since this morning
+webhooks,"we're not receiving any webhook events, the dashboard shows them as failed"
+webhooks,Our pipeline stopped getting events. Looks like your webhooks time out after 10s
+webhooks,webhook retries keep failing with 504
+webhooks,Events are dropping before they reach our server. Webhook log says timeout
+webhooks,Is there an outage with webhooks? Nothing has arrived for two hours
+webhooks,webhooks super slow today and some never show up
+webhooks,"Since upgrading to v0.14 our webhook handler only gets about half the events"
+webhooks,Can you check webhook delivery for eu-west? We see timeouts on every call
+webhooks,"Delivery attempts to https://hooks.acme.io keep timing out, please advise"
+webhooks,Missing events downstream - webhook endpoint never gets called
+webhooks,webhook timeouts again!!
+webhooks,Our consumers are idle because no webhook payloads are coming through
+webhooks,"The retry queue for webhooks is huge, everything is timing out"
+webhooks,webhok not firing
+sso,SAML login fails with 'invalid audience' for our whole company
+sso,We set up SSO with Okta but users get bounced back to the login page
+sso,How do I configure SAML single sign-on for my team?
+sso,Our IdP metadata changed and now nobody can sign in through SSO
+sso,Employees can't log in since you rotated the SAML certificate
+sso,Need help connecting Azure AD as an SSO provider
+sso,SSO redirect loop after entering credentials in OneLogin
+sso,Is SCIM provisioning supported along with SAML?
+sso,Single sign-on broke for our tenant this morning
+sso,SAML assertion rejected - clock skew error
+sso,"Users on the enterprise plan can't use SSO, the button does nothing"
+sso,We want to enforce SSO for everyone in the organisation
+sso,okta sso not working
+sso,Getting 'NameID missing' when logging in via SAML
+sso,Can we have two identity providers for SSO?
+dashboard,The metrics dashboard takes over a minute to load
+dashboard,"Charts are really slow today, the analytics page keeps spinning"
+dashboard,dashboard very laggy
+dashboard,Reports page times out when I pick the last 90 days
+dashboard,Our team in Singapore says the dashboard is unusable it's so slow
+dashboard,Filtering on the usage dashboard freezes the browser tab
+dashboard,Why is the analytics view so sluggish compared to last week?
+dashboard,dashbord slow to refresh
+dashboard,Graphs take forever to render on the overview page
+dashboard,The metrics page loads but the charts stay empty for ages
+dashboard,Exporting the dashboard data hangs and never finishes
+dashboard,"Severe latency on the reporting dashboard, affects our weekly review"
+billing,I was charged twice for this month's subscription
+billing,Invoice shows the wrong company name and VAT number
+billing,How do I switch from monthly to annual billing?
+billing,Our card was declined but the payment went through on the bank side
+billing,Please refund the duplicate charge from March 3
+billing,Can I get invoices sent to our finance email instead?
+billing,Why did our bill go up when we didn't add any seats?
+billing,need a receipt for last payment
+billing,The upgrade to Pro charged me the full price instead of the prorated amount
+billing,Cancel my plan and stop charging my card
+billing,Payment page errors out when I enter a GST number
+billing,Our invoice is missing the PO number our accounts team needs
+mobile,The Android SDK crashes on startup on Android 14
+mobile,App crashes immediately after the latest SDK update on Pixel phones
+mobile,iOS build fails with the new SDK: undefined symbol
+mobile,"SDK v0.15 makes our Android app crash when going to background"
+mobile,Crash reports point to your SDK in the push notification handler
+mobile,Our React Native app closes as soon as the SDK initialises
+mobile,mobile sdk crash on launch
+mobile,Since updating the iOS SDK the app freezes on the splash screen
+mobile,Android app ANR traced back to your SDK's network thread
+mobile,SDK init throws a null pointer exception on some Samsung devices
+mobile,Flutter plugin crashes on iOS 17 after upgrade
+mobile,Crashlytics shows thousands of crashes inside the SDK since yesterday
+apikeys,My API key stopped working and returns 401
+apikeys,How do I rotate API keys without downtime?
+apikeys,Requests fail with 'invalid token' even though the key is new
+apikeys,We accidentally leaked an API key on GitHub. How do we revoke it?
+apikeys,API returns 403 forbidden for the key created this morning
+apikeys,Can API keys be scoped to read only?
+apikeys,Getting unauthorized errors from the REST API with a valid key
+apikeys,regenerated my key and now everything says 401
+apikeys,Where can I see when an API key was last used?
+apikeys,Our service account token expired and all calls are rejected
+noise,ok thanks
+noise,ping
+noise,nvm
+noise,??
+noise,fixed it
+noise,hello
+noise,thx
+noise,test ticket
+noise,ignore this
+noise,any update?
+noise,Thanks for the quick help yesterday!
+noise,Can you close this ticket please
+noise,following up on my previous message
+noise,Do you have a status page?
+noise,What timezone is your support team in?
+noise,Is there a discount for nonprofits?
+noise,Love the product
+noise,How do I change my profile picture?

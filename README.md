@@ -113,8 +113,11 @@ clustering.py     embedding, HDBSCAN, impact score
 trends.py         new / rising / falling labels per cluster
 database.py       SQLite access
 llm.py            Gemini summaries with model fallback
+keywords.py       cluster keywords (TF-IDF) and the fallback summary
 generate_data.py  synthetic tickets with correlated topics, tiers and regions
 static/index.html dashboard (plain HTML + Tailwind CDN)
+eval/             hand-labelled tickets and the clustering evaluation
+demo/             builds the read-only GitHub Pages demo
 tests/            pytest suite
 ```
 
@@ -130,6 +133,30 @@ pytest
 
 The tests swap the sentence-transformers model for a small fake embedder, so
 they run in about a second without downloading PyTorch or the model.
+
+## How well the clustering works
+
+The generated data has only a few distinct sentences per topic, so it's easy
+to cluster. `eval/tickets.csv` is harder: 94 hand-written tickets about six
+issues (webhook timeouts, SSO, slow dashboard, billing, mobile SDK crashes,
+API keys), each phrased many ways with typos and different wording, plus
+chit-chat and unrelated one-off questions. `python eval/evaluate.py` runs
+them through the same steps as `/analyze` with the real model:
+
+| issue | tickets | recall | precision |
+| --- | --- | --- | --- |
+| webhooks | 15 | 100% | 100% |
+| sso | 15 | 100% | 100% |
+| dashboard | 12 | 100% | 100% |
+| billing | 12 | 92% | 100% |
+| mobile | 12 | 100% | 100% |
+| apikeys | 10 | 100% | 100% |
+
+None of the 18 noise tickets ended up in a cluster, and one issue ticket was
+marked noise ("Why did our bill go up when we didn't add any seats?").
+Adjusted Rand index 0.97, adjusted mutual information 0.98. A set this small
+and this clean is an easy case; real tickets mix several problems in one
+message, which this doesn't test.
 
 ## License
 
