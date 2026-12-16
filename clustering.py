@@ -1,4 +1,5 @@
 import logging
+import re
 
 import hdbscan
 import numpy as np
@@ -37,6 +38,24 @@ def get_embedder():
 def embed(texts):
     vectors = get_embedder().encode(list(texts))
     return np.asarray(vectors, dtype=np.float32)
+
+
+# Tickets made only of these words carry no issue to cluster ("thx", "any
+# update?", "fixed it"). With the real model they formed their own clusters
+# and crowded the insights; now they're marked as noise up front.
+CHATTER_WORDS = {
+    "ok", "okay", "k", "thanks", "thank", "thx", "ty", "you", "ping", "bump", "nvm", "never", "mind",
+    "hello", "hi", "hey", "any", "update", "updates", "news", "fixed", "solved", "resolved", "it", "now",
+    "test", "testing", "ticket", "ignore", "this", "please", "pls", "plz", "yes", "no", "sure", "cool",
+    "great", "works", "working", "done", "all", "good", "lol", "hmm", "again", "still", "same", "here",
+}
+WORD_RE = re.compile(r"[a-z0-9']+")
+
+
+def is_chatter(text):
+    """True for tickets with no content beyond greetings, thanks or bumps."""
+    words = WORD_RE.findall((text or "").lower())
+    return all(w in CHATTER_WORDS for w in words)
 
 
 def cluster_embeddings(embeddings):
@@ -82,11 +101,15 @@ def process_tickets():
         for t, v in zip(missing, vectors):
             t["embedding"] = v
 
-    labels = cluster_embeddings(np.vstack([t["embedding"] for t in tickets]))
-    updates = [(label, t["id"]) for label, t in zip(labels, tickets)]
+    content = [t for t in tickets if not is_chatter(t["text"])]
+    labels = cluster_embeddings(np.vstack([t["embedding"] for t in content])) if content else []
+    label_by_id = {t["id"]: label for t, label in zip(content, labels)}
+    updates = [(label_by_id.get(t["id"], NOISE), t["id"]) for t in tickets]
     update_cluster_labels(updates)
 
     found = len(set(labels) - {NOISE})
+    if len(content) < len(tickets):
+        logger.info("Marked %d chit-chat tickets as noise.", len(tickets) - len(content))
     logger.info("Clustered %d tickets into %d clusters.", len(tickets), found)
     return updates
 

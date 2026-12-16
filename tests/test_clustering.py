@@ -65,3 +65,26 @@ def test_single_ticket_is_noise():
 def test_impact_score_weights_tiers_case_insensitively():
     tickets = [{"user_tier": "Enterprise"}, {"user_tier": "pro"}, {"user_tier": "Free"}, {"user_tier": None}]
     assert clustering.calculate_impact_score(tickets) == 10 + 3 + 1 + 1
+
+
+def test_chatter_detection():
+    from clustering import is_chatter
+    for text in ["ok thanks", "thx!", "any update?", "??", "fixed it", "Hello", "ping", ""]:
+        assert is_chatter(text), text
+    for text in ["webhok broken?", "dashbord slow", "login fails again", "Still getting 500 on export"]:
+        assert not is_chatter(text), text
+
+
+def test_chatter_tickets_are_noise(db, fake_embedder):
+    for i in range(4):
+        add(db, f"login fails #{i}", minutes=i)
+        add(db, f"webhook timeout #{i}", minutes=10 + i)
+    for i, text in enumerate(["thx", "ok thanks", "any update?", "ping"]):
+        add(db, text, minutes=20 + i)
+
+    clustering.process_tickets()
+    labels = labels_by_text(db)
+
+    assert {labels[t] for t in ["thx", "ok thanks", "any update?", "ping"]} == {-1}
+    assert -1 not in {labels[f"login fails #{i}"] for i in range(4)}
+    assert -1 not in {labels[f"webhook timeout #{i}"] for i in range(4)}

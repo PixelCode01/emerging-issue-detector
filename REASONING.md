@@ -46,7 +46,7 @@ The system expects records shaped like this:
 
 ## Known Limitations
 
-* **Synthetic Data Artifacts:** I wrote a `generate_data.py` script to mimic typos and correlations, but the synthetic generator sometimes repeats identical strings, creating mathematically perfect, unnatural density. Consequently, short noise sometimes forms distinct clusters instead of being correctly labeled as `-1` noise. In production, human noise is structurally scattered and successfully ignored by HDBSCAN.
+* **Chit-chat:** With the real model, short messages like "thx", "ping" and "any update?" formed their own clusters (10 of 15 on the seed data). Tickets made only of greeting, thanks and bump words are now marked as noise before clustering, which leaves the 5 real issues. The word list is hand-made, so new kinds of filler can still slip through.
 * **The Cold-Start Problem:** Because HDBSCAN requires a minimum cluster size (I set it to scale down for tests, but standard is `min_cluster_size=5`), a brand new critical bug will be classified as "noise" until at least 4 other similar tickets arrive to form a dense semantic neighborhood.
 * **Trend windows assume steady traffic:** A quiet weekend followed by a normal Monday looks like every cluster is rising. Cluster ids can also change between `/analyze` runs, so trends are computed from ticket timestamps at request time rather than stored per cluster.
 * **Semantic Fragmentation:** Very distinct phrasing of the exact same conceptual issue (e.g. "black screen" vs "vlack screen") might not cluster tightly enough under the small local `all-MiniLM-L6-v2` model, potentially splitting one large product issue into two smaller clusters or throwing the typo to noise.
