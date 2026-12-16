@@ -7,7 +7,11 @@ growing, instead of reading tickets one by one. Tickets are embedded with
 `sentence-transformers`, clustered with HDBSCAN, ranked by how many (and which)
 customers they affect, and each cluster gets a one-line summary from Gemini.
 
-![Dashboard](assets/Screenshot_20260522_172153.png)
+![Loading the test data, running the clustering and reading the insights](assets/demo.gif)
+
+The recording runs the Docker image on the 500 test tickets. There was no Gemini key, so the one-line summaries on the cards were written by hand for the recording; with a key they come from Gemini.
+
+![Dashboard with three clusters](assets/dashboard.png)
 
 ## Running it
 
