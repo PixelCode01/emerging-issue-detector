@@ -14,6 +14,7 @@ from trends import cluster_trend
 from database import get_connection, init_db, insert_ticket, insert_tickets, get_all_tickets, clear_all_tickets
 from clustering import EmbedderUnavailable, process_tickets, calculate_impact_score
 from llm import generate_pm_insight
+from concurrent.futures import ThreadPoolExecutor
 from generate_data import main as generate_test_data_script
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -22,6 +23,8 @@ logger = logging.getLogger(__name__)
 # The app used to rely on generate_data.py having been run once to create the
 # table, so on a fresh clone /ingest and the UI's Seed button both failed.
 init_db()
+
+SUMMARY_WORKERS = 4
 
 app = FastAPI(title="Emerging Issue Detector")
 
@@ -298,6 +301,15 @@ def get_insights(
                     clusters_map[c_id] = []
                 clusters_map[c_id].append(dict(row))
                 
+        # Each new summary is a Gemini call of a second or more, so ask for a
+        # few clusters at once instead of one after another.
+        sample_sets = {
+            c_id: tuple(dict.fromkeys(t['text'] for t in tickets))[:2]  # two different examples
+            for c_id, tickets in clusters_map.items()
+        }
+        with ThreadPoolExecutor(max_workers=SUMMARY_WORKERS) as pool:
+            summaries = dict(zip(sample_sets, pool.map(generate_pm_insight, sample_sets.values())))
+
         insights = []
         for c_id, tickets in clusters_map.items():
             impact = calculate_impact_score(tickets)
@@ -306,11 +318,8 @@ def get_insights(
             sdks = Counter([t['sdk_version'] for t in tickets])
             regions = Counter([t['region'] for t in tickets])
             
-            # 2 samples
-            # Two different example tickets; many are word-for-word repeats.
-            samples = tuple(dict.fromkeys(t['text'] for t in tickets))[:2]
-            
-            insight_summary = generate_pm_insight(samples)
+            samples = sample_sets[c_id]
+            insight_summary = summaries[c_id]
             
             insights.append(ClusterInsight(
                 cluster_id=c_id,

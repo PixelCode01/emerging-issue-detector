@@ -138,3 +138,35 @@ def test_tickets_can_be_filtered_by_cluster(client):
     assert len(client.get("/tickets?limit=3").json()["tickets"]) == 3
     assert len(client.get("/tickets").json()["tickets"]) == 12
     assert client.get("/tickets?limit=0").status_code == 422
+
+
+def test_cluster_summaries_are_fetched_concurrently(client, monkeypatch):
+    import threading
+    import time
+    import main
+
+    texts = ["webhook timeouts in eu-west", "login page shows a blank screen",
+             "billing shows the wrong currency", "app crash on startup"]
+    for text in texts:
+        for _ in range(6):
+            ingest(client, text)
+    client.post("/analyze")
+
+    running, peak, lock = 0, 0, threading.Lock()
+
+    def slow_summary(samples):
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.2)
+        with lock:
+            running -= 1
+        return "summary of " + samples[0]
+
+    monkeypatch.setattr(main, "generate_pm_insight", slow_summary)
+    clusters = client.get("/insights").json()["clusters"]
+    assert len(clusters) == 4
+    assert peak > 1
+    # each summary still belongs to its own cluster
+    assert all(c["summary"] == "summary of " + c["samples"][0] for c in clusters)
