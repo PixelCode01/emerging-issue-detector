@@ -51,5 +51,8 @@
       '<a class="underline" href="https://github.com/PixelCode01/emerging-issue-detector">Source and setup</a>' +
       '<div data-note class="text-amber-300 mt-1"></div>';
     document.body.prepend(banner);
+    // The demo's clusters were worked out when the page was built, so it can't filter them.
+    const filters = document.getElementById('insight-filters');
+    if (filters) filters.remove();
   });
 })();

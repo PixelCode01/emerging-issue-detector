@@ -116,6 +116,17 @@
                             <option value="growth">Growth (last 24h)</option>
                         </select>
                     </label>
+                    <span id="insight-filters" class="flex items-center gap-2 text-sm text-slate-400">
+                        <select data-filter="region" class="ml-1 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200" aria-label="Region">
+                            <option value="">All regions</option><option>us-east</option><option>eu-west</option><option>ap-south</option>
+                        </select>
+                        <select data-filter="user_tier" class="ml-1 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200" aria-label="Customer tier">
+                            <option value="">All tiers</option><option>Free</option><option>Pro</option><option>Enterprise</option>
+                        </select>
+                        <select data-filter="sdk_version" class="ml-1 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200" aria-label="SDK version">
+                            <option value="">All SDKs</option><option>v0.13</option><option>v0.14</option><option>v0.15</option>
+                        </select>
+                    </span>
                 </div>
                 <button id="rerun-btn" class="bg-emerald-700 hover:bg-emerald-800 text-white font-medium py-2 px-6 rounded-md transition duration-150 shadow flex items-center disabled:opacity-50">
                     <svg id="rerun-spinner" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -136,7 +147,7 @@
             </div>
             <div id="empty-state" class="hidden text-center py-12 bg-slate-800 rounded-xl border border-slate-700 border-dashed">
                 <p class="text-lg text-slate-400">No clusters found.</p>
-                <p class="text-sm text-slate-500 mt-2">Submit some tickets and click "Re-Run Clustering Engine" above.</p>
+                <p id="empty-hint" class="text-sm text-slate-500 mt-2">Submit some tickets and click "Re-Run Clustering Engine" above.</p>
             </div>
         </section>
 
@@ -152,6 +163,9 @@
         const insightsContainer = document.getElementById('insights-container');
         const sortSelect = document.getElementById('sort-select');
         sortSelect.addEventListener('change', () => fetchInsights());
+        // Count only one region's, tier's or SDK's tickets in each cluster.
+        const filterSelects = document.querySelectorAll('[data-filter]');
+        filterSelects.forEach(el => el.addEventListener('change', () => fetchInsights()));
 
         const TREND_STYLES = {
             rising: 'bg-rose-900/60 text-rose-300 border border-rose-700',
@@ -380,12 +394,17 @@
 
         async function fetchInsights() {
             try {
-                const res = await fetch('/insights?sort=' + encodeURIComponent(sortSelect.value));
+                const query = new URLSearchParams({ sort: sortSelect.value });
+                filterSelects.forEach(el => { if (el.value) query.set(el.dataset.filter, el.value); });
+                const res = await fetch('/insights?' + query);
                 const data = await res.json();
                 
                 insightsContainer.innerHTML = '';
                 
                 if (!data.clusters || data.clusters.length === 0) {
+                    document.getElementById('empty-hint').textContent = [...filterSelects].some(el => el.value)
+                        ? 'No cluster has tickets matching these filters.'
+                        : 'Submit some tickets and click "Re-Run Clustering Engine" above.';
                     emptyState.classList.remove('hidden');
                     return;
                 }

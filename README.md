@@ -73,6 +73,9 @@ has the embedding model built in, so nothing is downloaded at run time. Pass
    `quiet`. `GET /insights?sort=growth` puts rising and new issues first, and
    `window_hours` changes the window. This is what separates an issue that's
    spiking right now from one that's simply been around a long time.
+   `region`, `user_tier` and `sdk_version` narrow the counts to matching
+   tickets (the dashboard has a select for each), e.g. to see what
+   Enterprise customers in eu-west are hitting.
    `daily` holds the ticket count for each of the last 14 days, which the
    dashboard draws as a small bar chart on every cluster card.
 

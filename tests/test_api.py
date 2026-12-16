@@ -218,3 +218,16 @@ def test_rename_resolve_and_reopen(client):
 
     assert client.patch("/clusters/999", json={"resolved": True}).status_code == 404
     assert client.patch(f"/clusters/{cid}", json={"name": "x" * 121}).status_code == 422
+
+
+def test_insights_filters_count_only_matching_tickets(client):
+    for i in range(4):
+        ingest(client, f"login broken {i}", tier="Enterprise")
+        ingest(client, f"webhook retries {i}")
+    client.post("/analyze")
+
+    enterprise = client.get("/insights?user_tier=Enterprise").json()["clusters"]
+    assert len(enterprise) == 1 and enterprise[0]["size"] == 4
+    assert "login" in enterprise[0]["samples"][0]
+    assert client.get("/insights?region=ap-south").json()["clusters"] == []
+    assert len(client.get("/insights?region=us-east&sdk_version=v0.15").json()["clusters"]) == 2

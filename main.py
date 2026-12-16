@@ -277,6 +277,9 @@ def analyze():
 def get_insights(
     window_hours: int = Query(24, ge=1, le=720, description="Size of the trend window"),
     sort: Literal["impact", "growth"] = Query("impact", description="Rank by impact score or by recent growth"),
+    region: Optional[str] = Query(None, max_length=50, description="Only count tickets from this region"),
+    user_tier: Optional[str] = Query(None, max_length=50, description="Only count tickets from this customer tier"),
+    sdk_version: Optional[str] = Query(None, max_length=50, description="Only count tickets on this SDK version"),
 ):
     """
     Returns ranked clusters grouped with metadata, ordered by impact score.
@@ -304,8 +307,15 @@ def get_insights(
         with get_connection() as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
-            # Fetch all tickets belonging to valid clusters (exclude noise)
-            cursor.execute("SELECT * FROM tickets WHERE cluster_id IS NOT NULL AND cluster_id != -1")
+            # Tickets in real clusters (not noise). A filter keeps the clusters
+            # as they are but counts only the matching tickets, so a cluster
+            # with none of them drops out.
+            where, params = ["cluster_id IS NOT NULL", "cluster_id != -1"], []
+            for column, value in (("region", region), ("user_tier", user_tier), ("sdk_version", sdk_version)):
+                if value:
+                    where.append(f"{column} = ?")
+                    params.append(value)
+            cursor.execute(f"SELECT * FROM tickets WHERE {' AND '.join(where)}", params)
             rows = cursor.fetchall()
             
             # Group by cluster ID
