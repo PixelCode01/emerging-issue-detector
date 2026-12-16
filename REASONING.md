@@ -1,8 +1,6 @@
-# REASONING.md: Emerging Issue Detector
+# Design notes
 
-Here is the architecture and reasoning for this build. 
-
-The main constraint I designed around: keep it simple enough to run with one command and no external services.
+The main constraint: it should run with one command and no external services.
 
 ## System Architecture
 
@@ -13,12 +11,12 @@ flowchart TD
     C --> D[Sentence-Transformers\nall-MiniLM-L6-v2]
     D -->|Vector Embeddings| E[HDBSCAN Clustering]
     E --> F{Impact Scoring Logic}
-    F --> H[Gemini Cascading LLM]
+    F --> H[Gemini summary, with model fallback]
     H -->|PM Insights + Metadata| G((/insights API & UI))
 ```
 
-## The Assumed Data Schema
-To make this actually useful for a PM at a dev-tools startup, I assumed the ingestion payload includes root-cause metadata. Grouping vectors isn't enough; PMs need to know if a cluster is tied to a specific region or user tier. 
+## Ticket format
+I assumed tickets come with some metadata, because a cluster on its own doesn't tell a PM much; they want to know whether it's tied to one region, SDK version or customer tier.
 
 The system expects records shaped like this:
 ```json
@@ -33,7 +31,7 @@ The system expects records shaped like this:
 }
 ```
 
-## Core Decisions & Rejected Alternatives
+## Decisions
 
 * **Plain HTML UI:** The dashboard is one static HTML file with Tailwind from a CDN, served by FastAPI. No separate frontend build, so the whole thing starts with one command.
 * **Caching summaries:** Gemini's free tier rate-limits quickly, and the dashboard asks for every cluster's summary on each refresh. Successful summaries are cached in memory, keyed by the cluster's sample tickets. Failures aren't cached, so a rate-limit error doesn't stick.
@@ -44,18 +42,16 @@ The system expects records shaped like this:
 * **Trend by comparing two windows:** Impact alone ranks the biggest issues, which are often old ones. Each cluster also counts its tickets in the last 24 hours against the 24 hours before; double the previous day (with at least 3 tickets) is "rising", nothing before is "new". It's simple to explain to a PM and needs no model. A real deployment would want a seasonality-aware baseline (weekdays vs weekends), but a day-over-day ratio already catches a spike like the seeded webhook-timeout incident.
 * **No LangChain / LlamaIndex:** The LLM part is one prompt per cluster, so a direct call to the Gemini SDK is simpler than a framework. Embeddings come from a small local model.
 
-## Known Limitations
+## Known limitations
 
-* **Chit-chat:** With the real model, short messages like "thx", "ping" and "any update?" formed their own clusters (10 of 15 on the seed data). Tickets made only of greeting, thanks and bump words are now marked as noise before clustering, which leaves the 5 real issues. The word list is hand-made, so new kinds of filler can still slip through.
-* **The Cold-Start Problem:** Because HDBSCAN requires a minimum cluster size (I set it to scale down for tests, but standard is `min_cluster_size=5`), a brand new critical bug will be classified as "noise" until at least 4 other similar tickets arrive to form a dense semantic neighborhood.
+* **Chit-chat:** With the real model, short messages like "thx", "ping" and "any update?" formed their own clusters (10 of 15 on the seed data). Tickets made only of greeting, thanks and bump words are now marked as noise before clustering, which leaves 5 clusters; merging near-duplicate clusters (below) brings that to the 3 planted issues. The word list is hand-made, so new kinds of filler can still slip through.
+* **New issues start as noise:** HDBSCAN needs a minimum cluster size (5 on normal amounts of data; it scales down for small datasets), so a brand new bug stays in noise until about 5 similar tickets have arrived.
 * **Trend windows assume steady traffic:** A quiet weekend followed by a normal Monday looks like every cluster is rising. Cluster ids can also change between `/analyze` runs, so trends are computed from ticket timestamps at request time rather than stored per cluster.
 * **Merge threshold is tuned on synthetic data:** Merging clusters at 0.45 centroid similarity joins the three phrasings of the seeded webhook incident and leaves unrelated issues (0.24 or below) apart. Real tickets may need a different value, which is why it's an environment variable.
-* **Semantic Fragmentation:** Very distinct phrasing of the exact same conceptual issue (e.g. "black screen" vs "vlack screen") might not cluster tightly enough under the small local `all-MiniLM-L6-v2` model, potentially splitting one large product issue into two smaller clusters or throwing the typo to noise.
+* **Typos and odd phrasing:** The small `all-MiniLM-L6-v2` model can place "black screen" and "vlack screen" far enough apart that one issue splits into two clusters, or the misspelled tickets end up in noise.
 
-## What I'd do differently with more time
+## With more time
 
-If I were pushing this to production, the architecture would evolve incrementally:
-
-1. **Migrate to PostgreSQL + `pgvector`:** Instead of fracturing the architecture by sending vectors to a NoSQL DB like Qdrant or Pinecone, I would upgrade SQLite to Postgres. Keeping high-dimensional vectors and relational metadata (SDK versions, user tiers) in the same transactional database allows for incredibly powerful, complex correlation queries.
-2. **Online vs. Offline Clustering:** Re-running HDBSCAN over every ticket on each `/analyze` stops being cheap as volume grows, and cluster ids can shift between runs. I'd run a nightly batch job to establish stable clusters and use nearest-neighbour lookup to assign incoming tickets to them during the day.
+1. **PostgreSQL with `pgvector`** instead of SQLite, rather than a separate vector database. Vectors and metadata in one database means one query can ask things like "tickets similar to this one, from enterprise customers on SDK v0.14".
+2. **Stable clusters:** Re-running HDBSCAN over every ticket on each `/analyze` stops being cheap as volume grows, and cluster ids can shift between runs. I'd run a nightly batch job to establish stable clusters and use nearest-neighbour lookup to assign incoming tickets to them during the day.
 3. **Background jobs:** Move embedding and clustering into a worker queue (Celery + Redis or similar) so `/analyze` doesn't block a request.
