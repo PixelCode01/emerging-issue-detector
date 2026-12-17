@@ -1,6 +1,6 @@
 name: Demo site
 
-# Builds the read-only demo (demo/build.py: test tickets clustered with the
+# Builds the in-browser demo (demo/build.py: test tickets clustered with the
 # real model) and publishes it to GitHub Pages.
 on:
   push:

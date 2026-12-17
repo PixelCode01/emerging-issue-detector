@@ -100,6 +100,11 @@ def merge_similar_clusters(embeddings, labels, threshold=None):
     return [mapping.get(label, NOISE) for label in labels]
 
 
+# Tickets closer than this (Euclidean distance between the unit-length
+# embeddings) end up in the same cluster.
+CLUSTER_SELECTION_EPSILON = 0.8
+
+
 def cluster_embeddings(embeddings):
     """Return one HDBSCAN label per row; -1 means noise.
 
@@ -114,7 +119,7 @@ def cluster_embeddings(embeddings):
     clusterer = hdbscan.HDBSCAN(
         min_cluster_size=min_size,
         min_samples=1,
-        cluster_selection_epsilon=0.8,
+        cluster_selection_epsilon=CLUSTER_SELECTION_EPSILON,
     )
     labels = [int(label) for label in clusterer.fit_predict(embeddings)]
     return merge_similar_clusters(embeddings, labels)

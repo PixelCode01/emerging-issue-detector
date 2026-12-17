@@ -8,7 +8,7 @@ growing, instead of reading tickets one by one. Tickets are embedded with
 customers they affect, and each cluster gets a one-line summary from Gemini, or from its keywords
 when there's no API key.
 
-**Live demo:** https://pixelcode01.github.io/emerging-issue-detector/ (read-only: 500 test tickets clustered with the real model when the site was built)
+**Live demo:** https://pixelcode01.github.io/emerging-issue-detector/ runs in your browser with no server. It starts with 500 test tickets clustered by the real model; you can clear it, run it with test data again, re-run the clustering, filter, name clusters and add your own tickets, which the same model embeds in the browser and places in the closest cluster.
 
 ![Loading the test data, running the clustering and reading the insights](assets/demo.gif)
 
@@ -134,7 +134,7 @@ keywords.py       cluster keywords (TF-IDF) and the fallback summary
 generate_data.py  synthetic tickets with correlated topics, tiers and regions
 static/index.html dashboard (plain HTML + Tailwind CDN)
 eval/             hand-labelled tickets and the clustering evaluation
-demo/             builds the read-only GitHub Pages demo
+demo/             builds the in-browser GitHub Pages demo
 tests/            pytest suite
 ```
 
